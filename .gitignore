@@ -1,0 +1,54 @@
+# Dependencies
+node_modules/
+**/node_modules/
+.pnp
+.pnp.*
+
+# Next.js / Build outputs
+.next/
+**/.next/
+out/
+**/out/
+build/
+**/build/
+dist/
+**/dist/
+.turbo/
+**/.turbo/
+*.tsbuildinfo
+next-env.d.ts
+**/next-env.d.ts
+
+# Caches & Coverage
+coverage/
+**/coverage/
+.cache/
+**/.cache/
+.eslintcache
+**/.eslintcache
+.tmp-test/
+
+# Environment variables, API keys & Credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+*service-account*.json
+*secret*
+
+# Deployment & Platform artifacts
+.vercel/
+**/.vercel/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+*~

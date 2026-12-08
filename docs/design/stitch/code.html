@@ -1,0 +1,1084 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MEDNEXUS — Regional Operations Command Centre</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#226DAA',
+        'primary-hover': '#2A7EC2',
+        'on-primary': '#FFFFFF',
+        'focus-ring': '#63B3ED',
+        'background': '#0B1117',
+        'on-background': '#EDF2F7',
+        'surface': '#111922',
+        'on-surface': '#EDF2F7',
+        'surface-dock': '#0E151C',
+        'on-surface-dock': '#EDF2F7',
+        'surface-interactive': '#18232E',
+        'on-surface-interactive': '#EDF2F7',
+        'text-secondary': '#9FB0C3',
+        'text-muted': '#7F93A8',
+        'border': '#243241',
+        'map-water': '#080D12',
+        'map-land': '#131D27',
+        'map-road': '#1F2D3B',
+        'critical': '#C53535',
+        'on-critical': '#FFFFFF',
+        'critical-surface': '#2B161B',
+        'critical-border': '#6B282B',
+        'critical-text': '#F8B4B4',
+        'warning': '#D48B2A',
+        'warning-surface': '#281E12',
+        'warning-border': '#66451B',
+        'warning-text': '#F3C98B',
+        'success': '#2E9E6B',
+        'success-surface': '#12271F',
+        'success-border': '#225A41',
+        'success-text': '#9BE2BE',
+        'telemetry': '#4E9BB8',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '4px',
+        'DEFAULT': '4px',
+        'md': '6px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+      },
+      fontFamily: {
+        'incident': ['"Geist"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'brand': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'incident-hero': ['18px', { lineHeight: '24px', letterSpacing: '-0.36px', fontWeight: '600' }],
+        'panel-title': ['16px', { lineHeight: '22px', letterSpacing: '-0.32px', fontWeight: '600' }],
+        'brand-identity': ['15px', { lineHeight: '20px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'body-md': ['13.5px', { lineHeight: '20px', fontWeight: '400' }],
+        'label-md': ['13px', { lineHeight: '18px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'mono-md': ['12.5px', { lineHeight: '18px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'panel-transition': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-transition': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-transition': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    :root { color-scheme: dark; }
+    [hidden] { display: none !important; }
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+    /* Subtle custom scrollbar for dark command panels */
+    .cmd-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .cmd-scroll::-webkit-scrollbar-track { background: #0B1117; }
+    .cmd-scroll::-webkit-scrollbar-thumb { background: #243241; border-radius: 3px; }
+    .cmd-scroll::-webkit-scrollbar-thumb:hover { background: #33465B; }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased selection:bg-primary selection:text-on-primary">
+
+  <!-- Root Application Shell -->
+  <div class="min-h-[1024px] flex flex-col bg-background text-on-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- 1. GLOBAL COMMAND BAR (56px fixed-height desktop, compact sticky mobile) -->
+    <header class="sticky top-0 z-40 bg-surface border-b border-border px-lg min-h-[56px] flex flex-wrap lg:flex-nowrap items-center justify-between gap-md">
+      <!-- Left: Brand Identity + Facility Context + Clock -->
+      <div class="flex items-center gap-md shrink-0">
+        <a href="#command-centre" class="flex items-center gap-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-sm">
+          <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true" class="shrink-0">
+            <rect x="1" y="1" width="26" height="26" rx="4" fill="#18232E" stroke="#243241" stroke-width="1.5"></rect>
+            <path d="M14 6V22M6 14H22" stroke="#226DAA" stroke-width="2" stroke-linecap="square"></path>
+            <circle cx="14" cy="14" r="3" fill="#EDF2F7"></circle>
+            <circle cx="14" cy="6" r="2" fill="#4E9BB8"></circle>
+            <circle cx="22" cy="14" r="2" fill="#2E9E6B"></circle>
+            <circle cx="6" cy="14" r="2" fill="#C53535"></circle>
+          </svg>
+          <span data-design-text-token="brand-identity" class="font-brand text-brand-identity text-on-surface tracking-tight">MEDNEXUS</span>
+        </a>
+
+        <div class="hidden sm:block h-[20px] w-[1px] bg-border" aria-hidden="true"></div>
+
+        <!-- Facility Context Selector -->
+        <div class="hidden sm:flex items-center">
+          <label for="facility-context" class="sr-only">Active Facility Context</label>
+          <select id="facility-context" class="bg-background border border-border rounded-md px-sm py-xs font-label text-label-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-focus-ring focus:border-primary cursor-pointer">
+            <option value="HOSP-A-VSH" selected>Hospital A, Vashi · HOSP-A-VSH</option>
+            <option value="HOSP-B-NRL">Hospital B, Nerul · HOSP-B-NRL</option>
+            <option value="HOSP-C-ARL">Hospital C, Airoli · HOSP-C-ARL</option>
+            <option value="HOSP-D-BLP">Hospital D, Belapur · HOSP-D-BLP</option>
+          </select>
+        </div>
+
+        <!-- Operational Clock Badge -->
+        <div class="hidden md:flex items-center gap-xs px-sm py-xs rounded-sm bg-surface-interactive border border-border">
+          <span class="material-symbols-outlined text-[14px] text-text-secondary" aria-hidden="true">schedule</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-on-surface">03:00 AM</span>
+        </div>
+      </div>
+
+      <!-- Center-Left: Command Search Input -->
+      <div class="relative hidden xl:block w-[320px] shrink-0">
+        <span class="material-symbols-outlined text-[16px] text-text-muted absolute left-md top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+        <input id="command-search" type="text" role="combobox" aria-expanded="false" aria-controls="search-results-list" aria-autocomplete="list" placeholder="Search medicine, batch, or hospital…" class="w-full h-[36px] bg-background border border-border rounded-md pl-[34px] pr-[34px] font-body text-body-md text-on-surface placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-focus-ring focus:border-primary">
+        <kbd class="absolute right-sm top-1/2 -translate-y-1/2 px-xs py-[1px] rounded-sm bg-surface-interactive border border-border font-mono text-mono-sm text-text-muted pointer-events-none">/</kbd>
+        <!-- Search Dropdown -->
+        <ul id="search-results-list" role="listbox" hidden class="absolute left-0 right-0 top-[42px] bg-surface border border-border rounded-md py-xs z-50 max-h-[240px] overflow-y-auto cmd-scroll">
+        </ul>
+      </div>
+
+      <!-- Right: Mode Switcher + Notifications + Approver + Emergency SOS -->
+      <div class="flex items-center gap-sm sm:gap-md shrink-0">
+        <!-- Segmented Operating Mode -->
+        <div role="group" aria-label="Operating Mode" class="hidden md:inline-flex items-center bg-background border border-border rounded-md p-[2px]">
+          <button type="button" data-mode="Preventive" class="mode-btn px-sm py-xs rounded-sm font-label text-label-sm text-text-secondary hover:text-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+            <span data-design-text-token="label-sm">Preventive</span>
+          </button>
+          <button type="button" data-mode="Emergency" aria-pressed="true" class="mode-btn px-sm py-xs rounded-sm font-label text-label-sm bg-critical-surface border border-critical text-critical-text transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+            <span data-design-text-token="label-sm">Emergency</span>
+          </button>
+          <button type="button" data-mode="Simulation" class="mode-btn px-sm py-xs rounded-sm font-label text-label-sm text-text-secondary hover:text-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+            <span data-design-text-token="label-sm">Simulation</span>
+          </button>
+        </div>
+
+        <!-- Notifications Button -->
+        <button type="button" aria-label="Notifications, 3 unread" class="relative h-[36px] px-sm rounded-md bg-surface-interactive hover:bg-map-road border border-border inline-flex items-center gap-xs text-text-secondary hover:text-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">notifications</span>
+          <!-- COMPONENT: badge-numeric -->
+          <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" aria-hidden="true" class="inline-flex items-center justify-center min-w-[18px] h-[18px] px-xs rounded-sm bg-critical text-on-critical font-mono text-mono-sm tabular-nums">3</span>
+        </button>
+
+        <!-- Authorized Approver Chip -->
+        <div class="hidden lg:flex items-center gap-xs px-sm h-[36px] rounded-md bg-background border border-border">
+          <span class="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">verified_user</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface whitespace-nowrap">Dr. R. Kulkarni · Approver</span>
+        </div>
+
+        <!-- Emergency SOS Button (44px min height) -->
+        <!-- COMPONENT: button-with-icon -->
+        <button id="sos-trigger-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="h-[44px] px-md rounded-md bg-critical hover:bg-critical-border text-on-critical font-label text-label-md inline-flex items-center justify-center gap-xs transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">warning</span>
+          <span data-design-text-token="label-md" class="whitespace-nowrap">Emergency SOS</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Body Below Command Bar -->
+    <div class="flex-1 flex flex-col md:flex-row min-h-0">
+
+      <!-- 2. LEFT NAVIGATION RAIL (64px collapsed, 208px expanded; hidden on mobile) -->
+      <aside id="nav-rail" aria-label="Primary modules" class="hidden md:flex flex-col justify-between w-[64px] shrink-0 bg-surface border-r border-border min-h-[1024px] md:min-h-0 py-sm transition-colors duration-state-change ease-state-change" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <div class="flex flex-col gap-xs">
+          <!-- Expand Toggle -->
+          <div class="px-sm pb-sm mb-xs border-b border-border flex items-center justify-center">
+            <button id="rail-toggle-btn" type="button" aria-label="Expand navigation rail" aria-expanded="false" class="w-full h-[36px] rounded-md hover:bg-surface-interactive text-text-secondary hover:text-on-surface flex items-center justify-center gap-sm transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">dock_to_right</span>
+              <span class="rail-label hidden font-label text-label-sm whitespace-nowrap">Collapse</span>
+            </button>
+          </div>
+
+          <!-- Core Modules -->
+          <nav class="flex flex-col gap-xs" aria-label="Control tower modules">
+            <a href="#command-centre" aria-current="page" title="Command Centre" class="relative h-[40px] px-lg flex items-center gap-md bg-surface-interactive text-on-surface border-l-[3px] border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+              <span class="material-symbols-outlined text-[20px] text-primary shrink-0" aria-hidden="true">radar</span>
+              <span class="rail-label hidden font-label text-label-md whitespace-nowrap">Command Centre</span>
+            </a>
+            <a href="#network-map" title="Network Map" class="h-[40px] px-lg flex items-center gap-md text-text-secondary hover:text-on-surface hover:bg-surface-interactive border-l-[3px] border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+              <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">map</span>
+              <span class="rail-label hidden font-label text-label-md whitespace-nowrap">Network Map</span>
+            </a>
+            <a href="#inventory" title="Inventory &amp; Passports" class="h-[40px] px-lg flex items-center gap-md text-text-secondary hover:text-on-surface hover:bg-surface-interactive border-l-[3px] border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+              <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">inventory_2</span>
+              <span class="rail-label hidden font-label text-label-md whitespace-nowrap">Inventory &amp; Passports</span>
+            </a>
+            <a href="#forecast" title="Stockout Forecast" class="h-[40px] px-lg flex items-center gap-md text-text-secondary hover:text-on-surface hover:bg-surface-interactive border-l-[3px] border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+              <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">trending_down</span>
+              <span class="rail-label hidden font-label text-label-md whitespace-nowrap">Stockout Forecast</span>
+            </a>
+            <a href="#expiry-watch" title="Expiry Watch" class="h-[40px] px-lg flex items-center gap-md text-text-secondary hover:text-on-surface hover:bg-surface-interactive border-l-[3px] border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+              <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">event_busy</span>
+              <span class="rail-label hidden font-label text-label-md whitespace-nowrap">Expiry Watch</span>
+            </a>
+            <a href="#redistribution" title="Redistribution" class="h-[40px] px-lg flex items-center gap-md text-text-secondary hover:text-on-surface hover:bg-surface-interactive border-l-[3px] border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+              <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">alt_route</span>
+              <span class="rail-label hidden font-label text-label-md whitespace-nowrap">Redistribution</span>
+            </a>
+            <a href="#procurement" title="Procurement" class="h-[40px] px-lg flex items-center gap-md text-text-secondary hover:text-on-surface hover:bg-surface-interactive border-l-[3px] border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+              <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">shopping_cart</span>
+              <span class="rail-label hidden font-label text-label-md whitespace-nowrap">Procurement</span>
+            </a>
+            <a href="#risk-calendar" title="Risk Calendar" class="h-[40px] px-lg flex items-center gap-md text-text-secondary hover:text-on-surface hover:bg-surface-interactive border-l-[3px] border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+              <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">calendar_month</span>
+              <span class="rail-label hidden font-label text-label-md whitespace-nowrap">Risk Calendar</span>
+            </a>
+          </nav>
+        </div>
+
+        <!-- Bottom Utility Icons -->
+        <div class="flex flex-col gap-xs pt-sm border-t border-border">
+          <button type="button" title="Facility Contacts" class="h-[40px] px-lg flex items-center gap-md text-text-secondary hover:text-on-surface hover:bg-surface-interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">contacts</span>
+            <span class="rail-label hidden font-label text-label-md whitespace-nowrap">Facility Contacts</span>
+          </button>
+          <button type="button" title="Access Settings" class="h-[40px] px-lg flex items-center gap-md text-text-secondary hover:text-on-surface hover:bg-surface-interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">admin_panel_settings</span>
+            <span class="rail-label hidden font-label text-label-md whitespace-nowrap">Access Settings</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- 3. MAIN WORKSPACE GRID (Left: Map + Timeline | Right: Incident Inspector) -->
+      <main class="flex-1 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_460px] min-h-0">
+
+        <!-- LEFT COLUMN (Map Hero + Bottom Chronological Dock) -->
+        <!-- On mobile, ordered AFTER critical inspector summary via flex/order -->
+        <div class="order-2 md:order-1 flex flex-col min-w-0 min-h-0">
+
+          <!-- 3A. GEOGRAPHIC INTELLIGENCE WORKSPACE -->
+          <section aria-label="Regional Hospital Network Map" class="relative flex-1 min-h-[380px] md:min-h-[560px] xl:min-h-[700px] bg-map-water overflow-hidden select-none">
+
+            <!-- Top Floating Instrument Row (no blur, never overlaps) -->
+            <div class="relative md:absolute md:top-lg md:left-lg md:right-lg z-20 flex flex-wrap items-center justify-between gap-sm p-sm md:p-0 bg-surface md:bg-transparent border-b md:border-b-0 border-border">
+              <div class="flex flex-wrap items-center gap-sm">
+                <!-- Medicine Filter -->
+                <div class="inline-flex items-center gap-xs px-sm h-8 rounded-sm bg-surface border border-border">
+                  <span class="w-2 h-2 rounded-full bg-critical shrink-0" aria-hidden="true"></span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Medicine X · Critical</span>
+                </div>
+
+                <!-- Node Filter -->
+                <div role="group" aria-label="Facility node filter" class="inline-flex items-center bg-surface border border-border rounded-sm p-1">
+                  <button type="button" data-node-filter="all" aria-pressed="true" class="node-filter-btn px-sm py-1 rounded-sm font-label text-label-sm bg-surface-interactive text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">All 5 Facilities</button>
+                  <button type="button" data-node-filter="donors" aria-pressed="false" class="node-filter-btn px-sm py-1 rounded-sm font-label text-label-sm text-text-secondary hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">Eligible Donors (3)</button>
+                  <button type="button" data-node-filter="shortage" aria-pressed="false" class="node-filter-btn px-sm py-1 rounded-sm font-label text-label-sm text-text-secondary hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">Shortage (1)</button>
+                </div>
+
+                <!-- Layer Toggles -->
+                <div class="hidden sm:inline-flex items-center gap-xs bg-surface border border-border rounded-sm px-sm h-8">
+                  <label class="inline-flex items-center gap-xs cursor-pointer font-label text-label-sm text-text-secondary hover:text-on-surface">
+                    <input id="toggle-corridors" type="checkbox" checked class="w-4 h-4 rounded-sm bg-background border-border text-primary focus:ring-focus-ring">
+                    <span>Transfer Corridors</span>
+                  </label>
+                  <span class="h-4 w-px bg-border mx-xs" aria-hidden="true"></span>
+                  <label class="inline-flex items-center gap-xs cursor-pointer font-label text-label-sm text-text-secondary hover:text-on-surface">
+                    <input id="toggle-radius" type="checkbox" checked class="w-4 h-4 rounded-sm bg-background border-border text-primary focus:ring-focus-ring">
+                    <span>Delivery Radius</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Top-right Compact Network Situation Strip -->
+              <div class="hidden sm:flex items-center gap-sm px-md h-8 rounded-sm bg-surface border border-border">
+                <span class="w-2 h-2 rounded-full bg-critical shrink-0" aria-hidden="true"></span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface whitespace-nowrap">
+                  1 Critical Shortage · 3 Eligible Donors · Proposal Awaiting Human Approval
+                </span>
+              </div>
+            </div>
+
+            <!-- Vector Cartographic Map of Navi Mumbai Corridor -->
+            <svg id="network-map-svg" viewBox="0 0 916 748" preserveAspectRatio="xMidYMid slice" class="w-full h-full block" role="img" aria-label="Navi Mumbai Regional Hospital Network Map showing Hospital A Vashi shortage and eligible donor corridors">
+              <!-- Cartographic Abyss Water Backdrop -->
+              <rect width="916" height="748" fill="#080D12"></rect>
+
+              <!-- Subtle Cartographic Coordinate Grid -->
+              <g stroke="#131D27" stroke-width="1" opacity="0.8">
+                <line x1="0" y1="150" x2="916" y2="150"></line>
+                <line x1="0" y1="300" x2="916" y2="300"></line>
+                <line x1="0" y1="450" x2="916" y2="450"></line>
+                <line x1="0" y1="600" x2="916" y2="600"></line>
+                <line x1="180" y1="0" x2="180" y2="748"></line>
+                <line x1="360" y1="0" x2="360" y2="748"></line>
+                <line x1="540" y1="0" x2="540" y2="748"></line>
+                <line x1="720" y1="0" x2="720" y2="748"></line>
+              </g>
+
+              <!-- Mumbai Mainland West Coastline (left edge across Thane Creek) -->
+              <path d="M0,0 L195,0 L185,110 L165,210 L175,305 L145,420 L110,560 L75,748 L0,748 Z" fill="#101820" stroke="#1F2D3B" stroke-width="1"></path>
+
+              <!-- Navi Mumbai Mainland Landmass (Naval Slate #131D27) -->
+              <path d="M310,0 L916,0 L916,748 L220,748 L245,675 L310,635 L345,575 L320,510 L275,455 L265,375 L295,310 L285,220 L300,115 Z" fill="#131D27" stroke="#1F2D3B" stroke-width="1.5"></path>
+
+              <!-- Panvel Creek Channel Cutout -->
+              <path d="M220,748 L260,680 L380,660 L495,695 L610,748 Z" fill="#080D12" stroke="#1F2D3B" stroke-width="1"></path>
+
+              <!-- Water Body Labels -->
+              <text x="125" y="275" fill="#7F93A8" font-family="Geist Mono, monospace" font-size="11" letter-spacing="0.14em" opacity="0.65" transform="rotate(-76 125 275)">THANE CREEK</text>
+              <text x="345" y="722" fill="#7F93A8" font-family="Geist Mono, monospace" font-size="11" letter-spacing="0.14em" opacity="0.65">PANVEL CREEK</text>
+
+              <!-- Road Arteries (Corridor Steel #1F2D3B) -->
+              <g fill="none" stroke="#1F2D3B" stroke-linecap="round" stroke-linejoin="round">
+                <!-- Vashi Bridge & Sion-Panvel Expressway (East-West to Belapur) -->
+                <path d="M150,358 L305,368 L440,395 L575,540 L735,620" stroke-width="4"></path>
+                <!-- Palm Beach Marg (Coastal Artery: Vashi -> Sanpada -> Nerul -> Belapur) -->
+                <path d="M285,375 L325,445 L415,525 L540,610" stroke-width="3"></path>
+                <!-- Thane-Belapur Road (North-South Industrial/Hospital Corridor: Airoli -> KK -> Vashi -> Nerul -> Belapur) -->
+                <path d="M405,65 L435,195 L410,295 L370,382 L475,505 L615,610" stroke-width="3.5"></path>
+                <!-- Secondary Arterial Connectors -->
+                <path d="M305,368 L410,295" stroke-width="2"></path>
+                <path d="M415,525 L475,505" stroke-width="2"></path>
+              </g>
+
+              <!-- Highway / Corridor Labels -->
+              <g fill="#7F93A8" font-family="Geist Mono, monospace" font-size="10.5" opacity="0.8">
+                <text x="175" y="346">VASHI BRIDGE</text>
+                <text x="455" y="425" transform="rotate(36 455 425)">SION–PANVEL EXPY</text>
+                <text x="442" y="250" transform="rotate(80 442 250)">THANE–BELAPUR RD</text>
+                <text x="302" y="492" transform="rotate(42 302 492)">PALM BEACH MARG</text>
+              </g>
+
+              <!-- 60-Minute Simulated Delivery Radius around Hospital A (Vashi: 315, 368) -->
+              <g id="layer-delivery-radius">
+                <circle cx="315" cy="368" r="245" fill="none" stroke="#243241" stroke-width="1.25" stroke-dasharray="6 6"></circle>
+                <circle cx="315" cy="368" r="165" fill="none" stroke="#226DAA" stroke-width="1" stroke-dasharray="3 5" opacity="0.45"></circle>
+                <text x="515" y="232" fill="#7F93A8" font-family="Geist Mono, monospace" font-size="10.5">60m SIMULATED ENVELOPE</text>
+              </g>
+
+              <!-- Secondary Candidate Corridors (subtle) -->
+              <g id="layer-corridors">
+                <!-- Airoli (405,130) -> Vashi (315,368) -->
+                <path d="M405,130 Q340,240 315,368" fill="none" stroke="#D48B2A" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.4"></path>
+                <!-- Belapur (595,595) -> Vashi (315,368) -->
+                <path d="M595,595 Q495,455 315,368" fill="none" stroke="#2E9E6B" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.35"></path>
+
+                <!-- ACTIVE PROPOSED TRANSFER ARC: Hospital B, Nerul (465, 505) -> Hospital A, Vashi (315, 368) -->
+                <path id="active-corridor-arc" d="M465,505 Q355,475 315,368" fill="none" stroke="#4E9BB8" stroke-width="3" stroke-dasharray="8 5"></path>
+                <!-- Directional Arrowhead at Vashi -->
+                <polygon id="active-corridor-arrow" points="318,376 326,390 311,388" fill="#4E9BB8"></polygon>
+
+                <!-- Inline Route Badge -->
+                <g id="route-badge-group" transform="translate(225, 452)">
+                  <rect x="0" y="0" width="234" height="26" rx="4" fill="#111922" stroke="#4E9BB8" stroke-width="1"></rect>
+                  <text id="route-badge-text" x="10" y="17" fill="#EDF2F7" font-family="Geist Mono, monospace" font-size="11.5" font-weight="500">Proposed Route: 40u · 25m sim. ETA</text>
+                </g>
+              </g>
+
+              <!-- HOSPITAL NODES (Dual-Encoded Shapes + Color + Persistent Data Tags) -->
+
+              <!-- 1. Hospital A, Vashi (315, 368) — Crimson Diamond Alert Marker -->
+              <g class="map-node cursor-pointer" data-facility="HOSP-A-VSH" data-category="shortage" tabindex="0" role="button" aria-label="Hospital A, Vashi: 10 units usable of 50 needed, minus 40 deficit, 60 minute window">
+                <polygon points="315,352 331,368 315,384 299,368" fill="#2B161B" stroke="#C53535" stroke-width="2.5"></polygon>
+                <path d="M315,361 V370 M315,373 V375" stroke="#F8B4B4" stroke-width="2" stroke-linecap="square"></path>
+                <!-- Persistent Data Tag -->
+                <g transform="translate(108, 304)">
+                  <rect x="0" y="0" width="194" height="44" rx="4" fill="#111922" stroke="#6B282B" stroke-width="1"></rect>
+                  <text x="10" y="17" fill="#EDF2F7" font-family="Geist, sans-serif" font-size="12.5" font-weight="600">Hospital A, Vashi</text>
+                  <text x="10" y="34" fill="#F8B4B4" font-family="Geist Mono, monospace" font-size="11.5">10u / 50u · -40u · 60m</text>
+                </g>
+              </g>
+
+              <!-- 2. Hospital B, Nerul (465, 505) — Emerald Double-Ring Target Marker (Selected) -->
+              <g class="map-node cursor-pointer" data-facility="HOSP-B-NRL" data-category="donor" tabindex="0" role="button" aria-label="Hospital B, Nerul: Selected primary donor, plus 60 units eligible surplus, 25 minute simulated ETA">
+                <circle cx="465" cy="505" r="18" fill="none" stroke="#226DAA" stroke-width="2"></circle>
+                <circle cx="465" cy="505" r="12" fill="#12271F" stroke="#2E9E6B" stroke-width="2.5"></circle>
+                <circle cx="465" cy="505" r="4" fill="#9BE2BE"></circle>
+                <!-- Persistent Data Tag -->
+                <g transform="translate(490, 483)">
+                  <rect x="0" y="0" width="214" height="44" rx="4" fill="#18232E" stroke="#226DAA" stroke-width="1.5"></rect>
+                  <text x="10" y="17" fill="#EDF2F7" font-family="Geist, sans-serif" font-size="12.5" font-weight="600">Hospital B, Nerul (Selected)</text>
+                  <text x="10" y="34" fill="#9BE2BE" font-family="Geist Mono, monospace" font-size="11.5">+60u surplus · 25m sim. ETA</text>
+                </g>
+              </g>
+
+              <!-- 3. Hospital C, Airoli (405, 130) — Amber Half-Ring Marker -->
+              <g class="map-node cursor-pointer" data-facility="HOSP-C-ARL" data-category="donor" tabindex="0" role="button" aria-label="Hospital C, Airoli: Fast partial donor, plus 15 units eligible surplus, 20 minute simulated ETA">
+                <circle cx="405" cy="130" r="12" fill="#281E12" stroke="#D48B2A" stroke-width="2"></circle>
+                <path d="M405,118 A12,12 0 0,1 405,142 Z" fill="#D48B2A" opacity="0.45"></path>
+                <circle cx="405" cy="130" r="3.5" fill="#F3C98B"></circle>
+                <!-- Persistent Data Tag -->
+                <g transform="translate(426, 108)">
+                  <rect x="0" y="0" width="234" height="44" rx="4" fill="#111922" stroke="#66451B" stroke-width="1"></rect>
+                  <text x="10" y="17" fill="#EDF2F7" font-family="Geist, sans-serif" font-size="12.5" font-weight="600">Hospital C, Airoli</text>
+                  <text x="10" y="34" fill="#F3C98B" font-family="Geist Mono, monospace" font-size="11.5">+15u surplus · 20m ETA (Partial)</text>
+                </g>
+              </g>
+
+              <!-- 4. Hospital D, Belapur (595, 595) — Emerald Outline Marker -->
+              <g class="map-node cursor-pointer" data-facility="HOSP-D-BLP" data-category="donor" tabindex="0" role="button" aria-label="Hospital D, Belapur: Alternative full donor, plus 80 units eligible surplus, 50 minute simulated ETA">
+                <circle cx="595" cy="595" r="12" fill="#12271F" stroke="#2E9E6B" stroke-width="2"></circle>
+                <circle cx="595" cy="595" r="3.5" fill="#9BE2BE"></circle>
+                <!-- Persistent Data Tag -->
+                <g transform="translate(615, 573)">
+                  <rect x="0" y="0" width="214" height="44" rx="4" fill="#111922" stroke="#225A41" stroke-width="1"></rect>
+                  <text x="10" y="17" fill="#EDF2F7" font-family="Geist, sans-serif" font-size="12.5" font-weight="600">Hospital D, Belapur</text>
+                  <text x="10" y="34" fill="#9BE2BE" font-family="Geist Mono, monospace" font-size="11.5">+80u surplus · 50m sim. ETA</text>
+                </g>
+              </g>
+
+              <!-- 5. Hospital E, Kopar Khairane (435, 250) — Muted Gray Crossed-Circle Marker -->
+              <g class="map-node cursor-pointer" data-facility="HOSP-E-KPK" data-category="unavailable" tabindex="0" role="button" aria-label="Hospital E, Kopar Khairane: 0 units eligible surplus, unavailable">
+                <circle cx="435" cy="250" r="11" fill="#111922" stroke="#7F93A8" stroke-width="1.75"></circle>
+                <line x1="428" y1="243" x2="442" y2="257" stroke="#7F93A8" stroke-width="1.75"></line>
+                <!-- Persistent Data Tag -->
+                <g transform="translate(456, 228)">
+                  <rect x="0" y="0" width="210" height="44" rx="4" fill="#111922" stroke="#243241" stroke-width="1"></rect>
+                  <text x="10" y="17" fill="#9FB0C3" font-family="Geist, sans-serif" font-size="12.5" font-weight="600">Hospital E, Kopar Khairane</text>
+                  <text x="10" y="34" fill="#7F93A8" font-family="Geist Mono, monospace" font-size="11.5">0u surplus · Unavailable</text>
+                </g>
+              </g>
+            </svg>
+
+            <!-- Bottom-left Map Legend + Simulation Disclaimer -->
+            <div class="relative md:absolute md:bottom-lg md:left-lg z-20 bg-surface border border-border rounded-sm p-md max-w-[460px]">
+              <div class="flex flex-wrap items-center gap-md mb-xs">
+                <div class="inline-flex items-center gap-xs">
+                  <span class="inline-block w-[10px] h-[10px] rotate-45 bg-critical-surface border border-critical" aria-hidden="true"></span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Shortage</span>
+                </div>
+                <div class="inline-flex items-center gap-xs">
+                  <span class="inline-block w-[10px] h-[10px] rounded-full bg-success-surface border-2 border-success" aria-hidden="true"></span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Full Eligible</span>
+                </div>
+                <div class="inline-flex items-center gap-xs">
+                  <span class="inline-block w-[10px] h-[10px] rounded-full bg-warning-surface border-2 border-warning" aria-hidden="true"></span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Partial Eligible</span>
+                </div>
+                <div class="inline-flex items-center gap-xs">
+                  <span class="inline-block w-[10px] h-[10px] rounded-full bg-surface border border-text-muted" aria-hidden="true"></span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-text-secondary">Unavailable</span>
+                </div>
+              </div>
+              <p data-design-text-token="label-sm" class="font-label text-label-sm text-text-muted">
+                ETAs and routes are simulated planning estimates, not live GPS telemetry.
+              </p>
+            </div>
+
+          </section>
+
+          <!-- 3B. BOTTOM CHRONOLOGICAL DOCK (156px desktop, bg-surface-dock) -->
+          <section aria-label="Operational Timeline and Risk Queues" class="bg-surface-dock border-t border-border flex flex-col">
+            <!-- Compact Tab Bar -->
+            <!-- COMPONENT: tabs-horizontal -->
+            <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
+              <div role="tablist" aria-label="Chronological dock views" class="flex items-center border-b border-border px-lg gap-lg overflow-x-auto">
+                <button role="tab" id="tab-timeline" aria-selected="true" aria-controls="panel-timeline" tabindex="0" class="dock-tab py-sm border-b-2 border-primary text-on-surface font-label text-label-md whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+                  <span data-design-text-token="label-md">Operational Timeline</span>
+                </button>
+                <button role="tab" id="tab-expiry" aria-selected="false" aria-controls="panel-expiry" tabindex="-1" class="dock-tab py-sm border-b-2 border-transparent text-text-secondary hover:text-on-surface font-label text-label-md whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+                  <span data-design-text-token="label-md">Expiry &amp; Batch Risk (2)</span>
+                </button>
+                <button role="tab" id="tab-procurement" aria-selected="false" aria-controls="panel-procurement" tabindex="-1" class="dock-tab py-sm border-b-2 border-transparent text-text-secondary hover:text-on-surface font-label text-label-md whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+                  <span data-design-text-token="label-md">Procurement Queue (1)</span>
+                </button>
+              </div>
+
+              <!-- Tab Panel 1: Operational Timeline -->
+              <div role="tabpanel" id="panel-timeline" aria-labelledby="tab-timeline" tabindex="0" class="p-md lg:px-lg lg:py-md">
+                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-md">
+                  <!-- Milestone 1 -->
+                  <div class="border-l-2 border-critical pl-sm">
+                    <div class="font-mono text-mono-sm tabular-nums text-critical-text">03:00 AM (Now)</div>
+                    <div class="font-label text-label-sm text-on-surface">Stockout Alert Logged</div>
+                    <p class="font-body text-label-sm text-text-secondary">Vashi drops to 10u Medicine X (50u need).</p>
+                  </div>
+                  <!-- Milestone 2 -->
+                  <div class="border-l-2 border-primary pl-sm">
+                    <div id="timeline-gate-time" class="font-mono text-mono-sm tabular-nums text-focus-ring">03:05 AM (Pending)</div>
+                    <div class="font-label text-label-sm text-on-surface">Human Approval Gate</div>
+                    <p id="timeline-gate-desc" class="font-body text-label-sm text-text-secondary">Proposed 40u reserve from Hospital B, Nerul.</p>
+                  </div>
+                  <!-- Milestone 3 -->
+                  <div class="border-l-2 border-telemetry pl-sm">
+                    <div class="font-mono text-mono-sm tabular-nums text-telemetry">03:30 AM (Sim. Target)</div>
+                    <div class="font-label text-label-sm text-on-surface">Simulated Receipt</div>
+                    <p class="font-body text-label-sm text-text-secondary">Projected +40u arrival (25m sim. transit).</p>
+                  </div>
+                  <!-- Milestone 4 -->
+                  <div class="border-l-2 border-warning pl-sm">
+                    <div class="font-mono text-mono-sm tabular-nums text-warning-text">05:30 AM (Expiry Watch)</div>
+                    <div class="font-label text-label-sm text-on-surface">Batch Expiry Alert</div>
+                    <p class="font-body text-label-sm text-text-secondary">Near-expiry watch flagged for review.</p>
+                  </div>
+                  <!-- Milestone 5 -->
+                  <div class="border-l-2 border-border pl-sm">
+                    <div class="font-mono text-mono-sm tabular-nums text-text-muted">09:00 AM (Procurement)</div>
+                    <div class="font-label text-label-sm text-on-surface">Replenishment PO Review</div>
+                    <p class="font-body text-label-sm text-text-secondary">Threshold reorder queued for Vashi buffer.</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tab Panel 2: Expiry & Batch Risk (2) -->
+              <div role="tabpanel" id="panel-expiry" aria-labelledby="tab-expiry" tabindex="0" hidden class="p-md lg:px-lg lg:py-md">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+                  <div class="flex items-center justify-between bg-surface border border-warning-border rounded-sm px-md py-sm">
+                    <div>
+                      <div class="font-label text-label-md text-on-surface">Batch MNX-2026-041 · Hospital D, Belapur</div>
+                      <div class="font-mono text-mono-sm tabular-nums text-warning-text">24 units expiring in 36h · Preventive transfer eligible</div>
+                    </div>
+                    <span class="px-sm py-xs rounded-sm bg-warning-surface border border-warning-border text-warning-text font-label text-label-sm">Watch</span>
+                  </div>
+                  <div class="flex items-center justify-between bg-surface border border-border rounded-sm px-md py-sm">
+                    <div>
+                      <div class="font-label text-label-md text-on-surface">Batch MNX-2026-052 · Hospital C, Airoli</div>
+                      <div class="font-mono text-mono-sm tabular-nums text-text-secondary">15 units expiring in 72h · Queued for 05:30 AM review</div>
+                    </div>
+                    <span class="px-sm py-xs rounded-sm bg-surface-interactive border border-border text-text-secondary font-label text-label-sm">Scheduled</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tab Panel 3: Procurement Queue (1) -->
+              <div role="tabpanel" id="panel-procurement" aria-labelledby="tab-procurement" tabindex="0" hidden class="p-md lg:px-lg lg:py-md">
+                <div class="flex flex-wrap items-center justify-between gap-md bg-surface border border-border rounded-sm px-md py-sm">
+                  <div>
+                    <div class="font-label text-label-md text-on-surface">PO-VSH-2026-119 · Medicine X Safety Buffer Replenishment</div>
+                    <div class="font-mono text-mono-sm tabular-nums text-text-secondary">Target: Hospital A, Vashi · Recommended Order: 120 units · Review Gate: 09:00 AM</div>
+                  </div>
+                  <span class="px-sm py-xs rounded-sm bg-surface-interactive border border-border text-on-surface font-label text-label-sm">Awaiting 09:00 AM Review</span>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- 3C. RIGHT INCIDENT & REDISTRIBUTION INSPECTOR (460px desktop, 380px tablet; first on mobile) -->
+        <aside aria-label="Incident and Redistribution Inspector" class="order-1 md:order-2 bg-surface border-b md:border-b-0 md:border-l border-border flex flex-col min-h-0">
+
+          <!-- Header Zone -->
+          <div class="p-lg border-b border-border shrink-0">
+            <div class="flex items-center justify-between gap-sm mb-sm">
+              <!-- COMPONENT: badge-error -->
+              <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-critical-surface border border-critical-border text-critical-text font-label text-label-sm">
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">error</span>
+                <span data-design-text-token="label-sm">CRITICAL STOCKOUT RISK</span>
+              </span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-text-muted">03:00 AM</span>
+            </div>
+
+            <h1 data-design-text-token="incident-hero" class="font-incident text-incident-hero text-on-surface mb-md">
+              Medicine X — Hospital A, Vashi
+            </h1>
+
+            <!-- 3-Column Tabular Stock Breakdown -->
+            <div class="grid grid-cols-3 gap-sm bg-background border border-border rounded-sm p-sm mb-sm">
+              <div>
+                <div class="font-label text-label-sm text-text-muted">Usable Stock</div>
+                <div data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums text-on-surface">10 units</div>
+              </div>
+              <div>
+                <div class="font-label text-label-sm text-text-muted">Immediate Need</div>
+                <div data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums text-on-surface">50 units</div>
+              </div>
+              <div>
+                <div class="font-label text-label-sm text-text-muted">Shortfall</div>
+                <div data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums text-critical-text">40 units</div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-sm">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-text-secondary">Delivery Window: 60 min</span>
+              <div class="flex items-center gap-md">
+                <button type="button" class="font-label text-label-sm text-focus-ring hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-sm">Open Medicine Passport</button>
+                <button type="button" class="font-label text-label-sm text-focus-ring hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-sm">Contact Vashi Pharmacy</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Closed-Loop Progress Strip -->
+          <div class="px-lg py-sm border-b border-border bg-surface-dock shrink-0">
+            <ol aria-label="Redistribution workflow stages" class="flex items-center justify-between gap-xs font-label text-label-sm overflow-x-auto">
+              <li class="text-success-text whitespace-nowrap">Inventory</li>
+              <li aria-hidden="true" class="text-text-muted">→</li>
+              <li class="text-success-text whitespace-nowrap">Risk</li>
+              <li aria-hidden="true" class="text-text-muted">→</li>
+              <li class="text-success-text whitespace-nowrap">Donor Match</li>
+              <li aria-hidden="true" class="text-text-muted">→</li>
+              <li class="text-success-text whitespace-nowrap">Proposal</li>
+              <li aria-hidden="true" class="text-text-muted">→</li>
+              <li id="stage-approval" class="px-xs py-[1px] rounded-sm bg-critical-surface border border-critical-border text-critical-text whitespace-nowrap">[Approval Required]</li>
+              <li aria-hidden="true" class="text-text-muted">→</li>
+              <li id="stage-dispatch" class="text-text-muted whitespace-nowrap">Reserve &amp; Dispatch</li>
+            </ol>
+          </div>
+
+          <!-- Scrollable Middle Zone: Donor Candidates + Decision Rationale -->
+          <div class="flex-1 overflow-y-auto cmd-scroll p-lg flex flex-col gap-lg">
+
+            <!-- Donor Candidates Comparison List -->
+            <section aria-label="Donor Candidate Comparison">
+              <div class="flex flex-wrap items-center justify-between gap-xs mb-sm">
+                <h2 data-design-text-token="panel-title" class="font-title text-panel-title text-on-surface">
+                  Donor Candidate Comparison (40u needed)
+                </h2>
+                <div class="flex items-center gap-xs">
+                  <span class="px-xs py-0 rounded-sm bg-surface-interactive border border-border font-mono text-mono-sm text-text-secondary">&gt;= 40u preferred</span>
+                  <span class="px-xs py-0 rounded-sm bg-surface-interactive border border-border font-mono text-mono-sm text-text-secondary">&lt;= 60m</span>
+                </div>
+              </div>
+
+              <div role="listbox" aria-label="Eligible donor hospitals" class="flex flex-col border border-border rounded-sm divide-y divide-border">
+                <!-- Row 1: Hospital B, Nerul (Selected) -->
+                <button type="button" role="option" aria-selected="true" data-donor="HOSP-B-NRL" class="donor-row text-left w-full p-md bg-surface-interactive border-l-4 border-l-primary transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+                  <div class="flex items-center justify-between gap-sm mb-xs">
+                    <span class="font-label text-label-md text-on-surface">1. Hospital B, Nerul</span>
+                    <span class="px-sm py-0 rounded-sm bg-success-surface border border-success-border text-success-text font-label text-label-sm">Recommended Primary</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-x-md gap-y-xs font-mono text-mono-sm tabular-nums text-text-secondary">
+                    <span class="text-success-text">60u eligible surplus</span>
+                    <span>25m sim. ETA</span>
+                    <span>Full 40u (retains 20u buffer)</span>
+                    <span>35m window margin</span>
+                  </div>
+                </button>
+
+                <!-- Row 2: Hospital C, Airoli -->
+                <button type="button" role="option" aria-selected="false" data-donor="HOSP-C-ARL" class="donor-row text-left w-full p-md bg-surface hover:bg-surface-interactive border-l-4 border-l-transparent transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+                  <div class="flex items-center justify-between gap-sm mb-xs">
+                    <span class="font-label text-label-md text-on-surface">2. Hospital C, Airoli</span>
+                    <span class="px-sm py-0 rounded-sm bg-warning-surface border border-warning-border text-warning-text font-label text-label-sm">Fast Partial</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-x-md gap-y-xs font-mono text-mono-sm tabular-nums text-text-secondary">
+                    <span class="text-warning-text">15u eligible surplus</span>
+                    <span>20m sim. ETA</span>
+                    <span>Partial only (-25u unmet)</span>
+                    <span>40m window margin</span>
+                  </div>
+                </button>
+
+                <!-- Row 3: Hospital D, Belapur -->
+                <button type="button" role="option" aria-selected="false" data-donor="HOSP-D-BLP" class="donor-row text-left w-full p-md bg-surface hover:bg-surface-interactive border-l-4 border-l-transparent transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+                  <div class="flex items-center justify-between gap-sm mb-xs">
+                    <span class="font-label text-label-md text-on-surface">3. Hospital D, Belapur</span>
+                    <span class="px-sm py-0 rounded-sm bg-success-surface border border-success-border text-success-text font-label text-label-sm">Alternative Full</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-x-md gap-y-xs font-mono text-mono-sm tabular-nums text-text-secondary">
+                    <span class="text-success-text">80u eligible surplus</span>
+                    <span>50m sim. ETA</span>
+                    <span>Full 40u</span>
+                    <span class="text-warning-text">10m tight margin</span>
+                  </div>
+                </button>
+
+                <!-- Row 4: Hospital E, Kopar Khairane -->
+                <button type="button" role="option" aria-selected="false" data-donor="HOSP-E-KPK" class="donor-row text-left w-full p-md bg-surface hover:bg-surface-interactive border-l-[3px] border-l-transparent opacity-80 transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+                  <div class="flex items-center justify-between gap-sm mb-xs">
+                    <span class="font-label text-label-md text-text-secondary">4. Hospital E, Kopar Khairane</span>
+                    <span class="px-sm py-[1px] rounded-sm bg-background border border-border text-text-muted font-label text-label-sm">Unavailable</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-x-md font-mono text-mono-sm tabular-nums text-text-muted">
+                    <span>0u eligible surplus</span>
+                    <span>Ineligible</span>
+                  </div>
+                </button>
+              </div>
+            </section>
+
+            <!-- Integrated AI Decision Rationale -->
+            <section aria-label="Decision Intelligence Rationale" class="bg-surface-interactive border border-border border-l-[3px] border-l-primary rounded-sm p-md">
+              <div class="flex items-center gap-xs mb-xs">
+                <span class="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">analytics</span>
+                <h3 data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Decision Intelligence · Proposal Rationale</h3>
+              </div>
+              <p id="rationale-text" data-design-text-token="body-md" class="font-body text-body-md text-text-secondary max-w-[65ch] mb-sm">
+                Hospital B (Nerul) fulfills 100% of the 40-unit deficit in 25 min simulated transit while retaining 20 units of local buffer, avoiding split-transfer overhead from Airoli + Belapur.
+              </p>
+              <button id="copilot-btn" type="button" class="inline-flex items-center gap-xs font-label text-label-sm text-focus-ring hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-sm">
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">tune</span>
+                <span>Ask Copilot about constraints</span>
+              </button>
+              <!-- Contextual Constraint Drawer (collapsed by default) -->
+              <div id="copilot-drawer" hidden class="mt-sm pt-sm border-t border-border text-label-sm text-text-secondary space-y-xs">
+                <div class="font-mono text-mono-sm text-on-surface">Active Constraints: Cold-chain 2–8°C · Max 60m window · Min 20u Nerul buffer</div>
+                <div>Split-transfer (Airoli 15u + Belapur 25u) adds 2x dispatch handoffs and exceeds 50m Belapur corridor margin.</div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Sticky Human Authorization Footer -->
+          <div class="p-lg bg-surface border-t border-border shrink-0" aria-live="polite">
+            <!-- Explicit Stock-State Clarity Row -->
+            <div class="flex flex-wrap items-center justify-between gap-xs mb-md font-mono text-mono-sm tabular-nums">
+              <span id="proposal-status-text" class="text-warning-text">Status: Proposal Only (Stock Not Yet Reserved)</span>
+              <div class="flex items-center gap-md text-text-secondary">
+                <span id="proposed-reserve-text">Proposed Reserve at B: 40u</span>
+                <span id="post-transfer-text">Post-Transfer at A: 50u</span>
+              </div>
+            </div>
+
+            <!-- Inline Approval Confirmation Step (hidden until Approve clicked) -->
+            <div id="approval-confirm-panel" hidden class="mb-md p-md bg-background border border-primary rounded-sm space-y-sm">
+              <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-on-surface">Confirm Reserve &amp; Simulated Dispatch</span>
+                <span class="font-mono text-mono-sm text-telemetry">BATCH-MNX-2026-084</span>
+              </div>
+              <p class="font-body text-label-sm text-text-secondary">
+                Approver: <span class="text-on-surface">Dr. R. Kulkarni</span> · Reserves 40u at Hospital B (Nerul) for Hospital A (Vashi).
+              </p>
+              <div class="flex items-center gap-sm">
+                <button id="confirm-reserve-btn" type="button" class="flex-1 h-[40px] px-md rounded-md bg-success hover:bg-success-border text-on-primary font-label text-label-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+                  Confirm &amp; Reserve Stock
+                </button>
+                <button id="cancel-reserve-btn" type="button" class="h-[40px] px-md rounded-md bg-surface-interactive border border-border text-on-surface font-label text-label-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+                  Cancel
+                </button>
+              </div>
+            </div>
+
+            <!-- Action Row -->
+            <div class="flex items-center gap-sm">
+              <!-- COMPONENT: button-primary -->
+              <button id="approve-proposal-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="flex-1 h-[44px] px-md rounded-md bg-primary hover:bg-primary-hover text-on-primary font-label text-label-md inline-flex items-center justify-center transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+                <span id="approve-btn-label" data-design-text-token="label-md">Approve Transfer Proposal (40u)</span>
+              </button>
+              <!-- COMPONENT: button-secondary -->
+              <button id="modify-qty-btn" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="h-[44px] px-md rounded-md bg-surface-interactive hover:bg-map-road text-on-surface-interactive border border-border font-label text-label-md inline-flex items-center justify-center transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0">
+                <span data-design-text-token="label-md">Modify Quantity</span>
+              </button>
+            </div>
+          </div>
+
+        </aside>
+      </main>
+    </div>
+  </div>
+
+  <!-- Emergency SOS Confirmation Dialog -->
+  <div id="sos-dialog" role="dialog" aria-modal="true" aria-labelledby="sos-dialog-title" hidden class="fixed inset-0 z-50 bg-background/80 flex items-center justify-center p-lg">
+    <div class="w-full max-w-[440px] bg-surface border border-critical-border rounded-sm p-lg space-y-md">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-sm text-critical-text">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">warning</span>
+          <h2 id="sos-dialog-title" class="font-title text-panel-title text-on-surface">Broadcast Emergency SOS Deficit</h2>
+        </div>
+        <button id="sos-close-btn" type="button" aria-label="Close SOS dialog" class="w-[32px] h-[32px] rounded-sm bg-surface-interactive border border-border text-text-secondary hover:text-on-surface inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <p class="font-body text-body-md text-text-secondary">
+        This broadcasts an urgent regional alert for <span class="text-on-surface">Medicine X (-40u deficit at Hospital A, Vashi)</span> to all regional pharmacy leads. Stock reservation still requires human authorization.
+      </p>
+      <div class="flex items-center justify-end gap-sm pt-sm border-t border-border">
+        <button id="sos-cancel-btn" type="button" class="h-[40px] px-md rounded-md bg-surface-interactive border border-border text-on-surface font-label text-label-md">Cancel</button>
+        <button id="sos-confirm-btn" type="button" class="h-[40px] px-md rounded-md bg-critical hover:bg-critical-border text-on-critical font-label text-label-md">Confirm SOS Broadcast</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // 1. Left Rail Expand/Collapse
+      const rail = document.getElementById('nav-rail');
+      const railBtn = document.getElementById('rail-toggle-btn');
+      const railLabels = document.querySelectorAll('.rail-label');
+      if (rail && railBtn) {
+        railBtn.addEventListener('click', function () {
+          const expanded = railBtn.getAttribute('aria-expanded') === 'true';
+          railBtn.setAttribute('aria-expanded', String(!expanded));
+          rail.classList.toggle('w-[64px]', expanded);
+          rail.classList.toggle('w-[208px]', !expanded);
+          railLabels.forEach(function (el) { el.classList.toggle('hidden', expanded); });
+        });
+      }
+
+      // 2. Bottom Dock Tabs
+      const tabs = document.querySelectorAll('.dock-tab');
+      const panels = [
+        document.getElementById('panel-timeline'),
+        document.getElementById('panel-expiry'),
+        document.getElementById('panel-procurement')
+      ];
+      tabs.forEach(function (tab, idx) {
+        tab.addEventListener('click', function () {
+          tabs.forEach(function (t, i) {
+            const active = i === idx;
+            t.setAttribute('aria-selected', String(active));
+            t.setAttribute('tabindex', active ? '0' : '-1');
+            t.classList.toggle('border-primary', active);
+            t.classList.toggle('text-on-surface', active);
+            t.classList.toggle('border-transparent', !active);
+            t.classList.toggle('text-text-secondary', !active);
+            if (panels[i]) panels[i].hidden = !active;
+          });
+        });
+      });
+
+      // 3. Map Layer Toggles
+      const toggleCorridors = document.getElementById('toggle-corridors');
+      const toggleRadius = document.getElementById('toggle-radius');
+      const layerCorridors = document.getElementById('layer-corridors');
+      const layerRadius = document.getElementById('layer-delivery-radius');
+      if (toggleCorridors && layerCorridors) {
+        toggleCorridors.addEventListener('change', function () {
+          layerCorridors.style.display = toggleCorridors.checked ? '' : 'none';
+        });
+      }
+      if (toggleRadius && layerRadius) {
+        toggleRadius.addEventListener('change', function () {
+          layerRadius.style.display = toggleRadius.checked ? '' : 'none';
+        });
+      }
+
+      // 4. Node Filter Buttons
+      const filterBtns = document.querySelectorAll('.node-filter-btn');
+      const mapNodes = document.querySelectorAll('.map-node');
+      filterBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const mode = btn.getAttribute('data-node-filter');
+          filterBtns.forEach(function (b) {
+            const active = b === btn;
+            b.setAttribute('aria-pressed', String(active));
+            b.classList.toggle('bg-surface-interactive', active);
+            b.classList.toggle('text-on-surface', active);
+            b.classList.toggle('text-text-secondary', !active);
+          });
+          mapNodes.forEach(function (node) {
+            const cat = node.getAttribute('data-category');
+            const show = mode === 'all' || (mode === 'donors' && cat === 'donor') || (mode === 'shortage' && cat === 'shortage');
+            node.style.opacity = show ? '1' : '0.2';
+          });
+        });
+      });
+
+      // 5. Synchronize Map Nodes & Donor Comparison Rows
+      const donorData = {
+        'HOSP-B-NRL': {
+          arc: 'M465,505 Q355,475 315,368',
+          badge: 'Proposed Route: 40u · 25m sim. ETA',
+          rationale: 'Hospital B (Nerul) fulfills 100% of the 40-unit deficit in 25 min simulated transit while retaining 20 units of local buffer, avoiding split-transfer overhead from Airoli + Belapur.',
+          reserve: 'Proposed Reserve at B: 40u',
+          post: 'Post-Transfer at A: 50u'
+        },
+        'HOSP-C-ARL': {
+          arc: 'M405,130 Q340,240 315,368',
+          badge: 'Partial Route: 15u · 20m sim. ETA',
+          rationale: 'Hospital C (Airoli) offers the fastest 20 min simulated transit, but only holds 15u eligible surplus—leaving a 25u deficit at Vashi unless paired with Belapur.',
+          reserve: 'Proposed Reserve at C: 15u',
+          post: 'Post-Transfer at A: 25u (-25u)'
+        },
+        'HOSP-D-BLP': {
+          arc: 'M595,595 Q495,455 315,368',
+          badge: 'Alt. Route: 40u · 50m sim. ETA',
+          rationale: 'Hospital D (Belapur) holds 80u eligible surplus for full 40u fulfillment, but 50 min simulated transit leaves only a 10 min margin inside the 60 min cutoff.',
+          reserve: 'Proposed Reserve at D: 40u',
+          post: 'Post-Transfer at A: 50u'
+        }
+      };
+
+      const donorRows = document.querySelectorAll('.donor-row');
+      const arcEl = document.getElementById('active-corridor-arc');
+      const badgeTextEl = document.getElementById('route-badge-text');
+      const rationaleEl = document.getElementById('rationale-text');
+      const reserveTextEl = document.getElementById('proposed-reserve-text');
+      const postTextEl = document.getElementById('post-transfer-text');
+
+      function selectFacility(id) {
+        donorRows.forEach(function (row) {
+          const active = row.getAttribute('data-donor') === id;
+          row.setAttribute('aria-selected', String(active));
+          row.classList.toggle('bg-surface-interactive', active);
+          row.classList.toggle('border-l-primary', active);
+          row.classList.toggle('bg-surface', !active);
+          row.classList.toggle('border-l-transparent', !active);
+        });
+        if (donorData[id]) {
+          if (arcEl) arcEl.setAttribute('d', donorData[id].arc);
+          if (badgeTextEl) badgeTextEl.textContent = donorData[id].badge;
+          if (rationaleEl) rationaleEl.textContent = donorData[id].rationale;
+          if (reserveTextEl) reserveTextEl.textContent = donorData[id].reserve;
+          if (postTextEl) postTextEl.textContent = donorData[id].post;
+        }
+      }
+
+      donorRows.forEach(function (row) {
+        row.addEventListener('click', function () {
+          selectFacility(row.getAttribute('data-donor'));
+        });
+      });
+
+      mapNodes.forEach(function (node) {
+        node.addEventListener('click', function () {
+          const id = node.getAttribute('data-facility');
+          if (donorData[id]) selectFacility(id);
+        });
+      });
+
+      // 6. Copilot Constraints Drawer
+      const copilotBtn = document.getElementById('copilot-btn');
+      const copilotDrawer = document.getElementById('copilot-drawer');
+      if (copilotBtn && copilotDrawer) {
+        copilotBtn.addEventListener('click', function () {
+          copilotDrawer.hidden = !copilotDrawer.hidden;
+        });
+      }
+
+      // 7. Human Authorization Inline Confirmation Flow
+      const approveBtn = document.getElementById('approve-proposal-btn');
+      const approveLabel = document.getElementById('approve-btn-label');
+      const confirmPanel = document.getElementById('approval-confirm-panel');
+      const confirmReserveBtn = document.getElementById('confirm-reserve-btn');
+      const cancelReserveBtn = document.getElementById('cancel-reserve-btn');
+      const statusText = document.getElementById('proposal-status-text');
+      const stageApproval = document.getElementById('stage-approval');
+      const stageDispatch = document.getElementById('stage-dispatch');
+
+      if (approveBtn && confirmPanel) {
+        approveBtn.addEventListener('click', function () {
+          confirmPanel.hidden = false;
+        });
+      }
+      if (cancelReserveBtn && confirmPanel) {
+        cancelReserveBtn.addEventListener('click', function () {
+          confirmPanel.hidden = true;
+        });
+      }
+      if (confirmReserveBtn && confirmPanel) {
+        confirmReserveBtn.addEventListener('click', function () {
+          confirmPanel.hidden = true;
+          if (statusText) {
+            statusText.textContent = 'Status: Reserved & Simulated Dispatch Initiated';
+            statusText.className = 'text-success-text';
+          }
+          if (approveLabel) approveLabel.textContent = 'Reserved · Dispatch Active (40u)';
+          if (approveBtn) {
+            approveBtn.disabled = true;
+            approveBtn.classList.add('opacity-70', 'cursor-not-allowed');
+          }
+          if (stageApproval) {
+            stageApproval.textContent = 'Approved';
+            stageApproval.className = 'px-xs py-[1px] rounded-sm bg-success-surface border border-success-border text-success-text whitespace-nowrap';
+          }
+          if (stageDispatch) {
+            stageDispatch.textContent = '[Sim. Dispatch]';
+            stageDispatch.className = 'text-telemetry whitespace-nowrap';
+          }
+        });
+      }
+
+      // 8. Operating Mode Segmented Control
+      const modeBtns = document.querySelectorAll('.mode-btn');
+      modeBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const mode = btn.getAttribute('data-mode');
+          modeBtns.forEach(function (b) {
+            const active = b === btn;
+            b.setAttribute('aria-pressed', String(active));
+            b.className = 'mode-btn px-sm py-xs rounded-sm font-label text-label-sm transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring';
+            if (active && mode === 'Emergency') {
+              b.classList.add('bg-critical-surface', 'border', 'border-critical', 'text-critical-text');
+            } else if (active) {
+              b.classList.add('bg-surface-interactive', 'border', 'border-primary', 'text-on-surface');
+            } else {
+              b.classList.add('text-text-secondary', 'hover:text-on-surface');
+            }
+          });
+        });
+      });
+
+      // 9. Emergency SOS Dialog
+      const sosTrigger = document.getElementById('sos-trigger-btn');
+      const sosDialog = document.getElementById('sos-dialog');
+      const sosClose = document.getElementById('sos-close-btn');
+      const sosCancel = document.getElementById('sos-cancel-btn');
+      const sosConfirm = document.getElementById('sos-confirm-btn');
+      if (sosTrigger && sosDialog) {
+        sosTrigger.addEventListener('click', function () { sosDialog.hidden = false; });
+        [sosClose, sosCancel, sosConfirm].forEach(function (el) {
+          if (el) el.addEventListener('click', function () { sosDialog.hidden = true; });
+        });
+      }
+
+      // 10. Command Search Keyboard Shortcut (/) & Filter
+      const searchInput = document.getElementById('command-search');
+      const searchList = document.getElementById('search-results-list');
+      const searchItems = [
+        { label: 'Medicine X · Critical Shortage (Hospital A, Vashi)', target: 'HOSP-B-NRL' },
+        { label: 'Hospital B, Nerul · +60u Eligible Surplus', target: 'HOSP-B-NRL' },
+        { label: 'Hospital C, Airoli · +15u Partial Surplus', target: 'HOSP-C-ARL' },
+        { label: 'Hospital D, Belapur · +80u Alternative Surplus', target: 'HOSP-D-BLP' }
+      ];
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === '/' && document.activeElement !== searchInput) {
+          e.preventDefault();
+          if (searchInput) searchInput.focus();
+        }
+      });
+
+      if (searchInput && searchList) {
+        searchInput.addEventListener('input', function () {
+          const q = searchInput.value.trim().toLowerCase();
+          if (!q) {
+            searchList.hidden = true;
+            searchInput.setAttribute('aria-expanded', 'false');
+            return;
+          }
+          const matches = searchItems.filter(function (item) {
+            return item.label.toLowerCase().includes(q);
+          });
+          searchList.innerHTML = '';
+          if (matches.length === 0) {
+            const li = document.createElement('li');
+            li.className = 'px-md py-sm font-label text-label-sm text-text-muted';
+            li.textContent = 'No matching medicine or facility. Clear filter to view all.';
+            searchList.appendChild(li);
+          } else {
+            matches.forEach(function (m) {
+              const li = document.createElement('li');
+              li.setAttribute('role', 'option');
+              li.className = 'px-md py-sm font-label text-label-sm text-on-surface hover:bg-surface-interactive cursor-pointer';
+              li.textContent = m.label;
+              li.addEventListener('click', function () {
+                selectFacility(m.target);
+                searchList.hidden = true;
+                searchInput.value = '';
+              });
+              searchList.appendChild(li);
+            });
+          }
+          searchList.hidden = false;
+          searchInput.setAttribute('aria-expanded', 'true');
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

@@ -1,0 +1,130 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --mnx-canvas: #F7F8FA;
+  --mnx-surface: #FFFFFF;
+  --mnx-surface-secondary: #F0F3F4;
+  --mnx-surface-hover: #EBF0F2;
+  --mnx-text-primary: #18232D;
+  --mnx-text-secondary: #52616B;
+  --mnx-text-muted: #647480;
+  --mnx-border: #DFE5E8;
+  --mnx-border-strong: #C7D1D6;
+  --mnx-primary: #174E49;
+  --mnx-primary-hover: #123E3A;
+  --mnx-primary-soft: #EAF2F1;
+  --mnx-primary-border: #B8D4D0;
+  --mnx-on-primary: #FFFFFF;
+  --mnx-focus: #174E49;
+  --mnx-critical: #B42318;
+  --mnx-critical-hover: #912018;
+  --mnx-critical-soft: #FEF3F2;
+  --mnx-critical-border: #FECDCA;
+  --mnx-critical-text: #912018;
+  --mnx-warning: #986415;
+  --mnx-warning-soft: #FFFAEB;
+  --mnx-warning-border: #FEDF89;
+  --mnx-warning-text: #7A4F10;
+  --mnx-positive: #26734D;
+  --mnx-positive-soft: #ECFDF3;
+  --mnx-positive-border: #ABEFC6;
+  --mnx-positive-text: #1A5437;
+  --mnx-map-water: #DCE6EE;
+  --mnx-map-land: #EFF2F4;
+  --mnx-map-shore: #E5EAEE;
+  --mnx-map-road: #FFFFFF;
+  --mnx-map-road-edge: #CFD8DF;
+  --mnx-map-route: #1D5F7A;
+  --mnx-shadow-sm: 0 1px 2px rgba(24, 35, 45, 0.05);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --mnx-canvas: #111519;
+  --mnx-surface: #1B2127;
+  --mnx-surface-secondary: #151A1F;
+  --mnx-surface-hover: #222931;
+  --mnx-text-primary: #F1F3F5;
+  --mnx-text-secondary: #A4AFB9;
+  --mnx-text-muted: #8A96A3;
+  --mnx-border: #30383F;
+  --mnx-border-strong: #414B54;
+  --mnx-primary: #2B7A72;
+  --mnx-primary-hover: #359188;
+  --mnx-primary-soft: #142B29;
+  --mnx-primary-border: #255752;
+  --mnx-on-primary: #FFFFFF;
+  --mnx-focus: #6FC4BC;
+  --mnx-critical: #C53535;
+  --mnx-critical-hover: #A62B2B;
+  --mnx-critical-soft: #2B181B;
+  --mnx-critical-border: #6B2C30;
+  --mnx-critical-text: #F5B7B7;
+  --mnx-warning: #C98224;
+  --mnx-warning-soft: #292014;
+  --mnx-warning-border: #634820;
+  --mnx-warning-text: #F0C68A;
+  --mnx-positive: #2B8F63;
+  --mnx-positive-soft: #14261E;
+  --mnx-positive-border: #245740;
+  --mnx-positive-text: #9ADBBF;
+  --mnx-map-water: #0D1217;
+  --mnx-map-land: #161D24;
+  --mnx-map-shore: #12181F;
+  --mnx-map-road: #252F39;
+  --mnx-map-road-edge: #30383F;
+  --mnx-map-route: #56A5C4;
+  --mnx-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+@theme inline {
+  --color-background: var(--mnx-canvas);
+  --color-foreground: var(--mnx-text-primary);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
+}
+
+body {
+  background-color: var(--mnx-canvas);
+  color: var(--mnx-text-primary);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-tap-highlight-color: rgba(23, 78, 73, 0.16);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.mnx-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.mnx-scroll::-webkit-scrollbar-track {
+  background: var(--mnx-surface-secondary);
+}
+
+.mnx-scroll::-webkit-scrollbar-thumb {
+  background: var(--mnx-border-strong);
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
