@@ -1528,6 +1528,7 @@ export function MednexusApp({ initialBootstrap }: MednexusAppProps) {
         recommendedDonorName={
           decisionContext.recommendedDonor?.facilityName ?? null
         }
+        workspaceMode={workspaceMode}
         open={copilotOpen}
         onOpenChange={setCopilotOpen}
       />

@@ -44,6 +44,13 @@ coverage/
 .vercel/
 **/.vercel/
 
+# Backup archives & temporary artifacts
+*.zip
+*.tar.gz
+*.tgz
+.tmp-*
+/tmp/
+
 # Logs & OS files
 *.log
 npm-debug.log*

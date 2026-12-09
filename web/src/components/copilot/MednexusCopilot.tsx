@@ -5,6 +5,7 @@ import {
   COPILOT_SUGGESTED_QUESTIONS,
   deterministicCopilotService,
   type CopilotResponse,
+  type CopilotResponseSource,
 } from "@/domain/copilot";
 import type {
   HospitalFacility,
@@ -18,6 +19,9 @@ interface ChatMessage {
   readonly role: "user" | "assistant";
   readonly text: string;
   readonly bullets?: readonly string[];
+  readonly source?: CopilotResponseSource;
+  readonly model?: string | null;
+  readonly fallbackReason?: string | null;
 }
 
 interface MednexusCopilotProps {
@@ -26,8 +30,42 @@ interface MednexusCopilotProps {
   readonly activeMedicine: MedicineDefinition;
   readonly criticalDeficitUnits: number;
   readonly recommendedDonorName: string | null;
+  readonly workspaceMode?: "guest" | "connected";
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+}
+
+function formatFallbackBadge(
+  source: CopilotResponseSource | undefined,
+  model?: string | null,
+  fallbackReason?: string | null
+): string | null {
+  if (!source) return null;
+  if (source === "gemini") {
+    return model ? `Gemini · ${model}` : "Gemini AI";
+  }
+  if (source === "deterministic_fallback") {
+    switch (fallbackReason) {
+      case "missing_api_key":
+        return "Deterministic fallback (API key unconfigured)";
+      case "rate_limited":
+        return "Deterministic fallback (rate limit)";
+      case "timeout":
+        return "Deterministic fallback (timeout)";
+      case "auth_error":
+        return "Deterministic fallback (provider auth error)";
+      case "model_unavailable":
+        return "Deterministic fallback (model unavailable)";
+      case "malformed_response":
+        return "Deterministic fallback (invalid AI output)";
+      default:
+        return "Deterministic fallback";
+    }
+  }
+  if (source === "deterministic_engine" && fallbackReason === "guest_sign_in_required") {
+    return "Deterministic engine · Sign in for Gemini AI";
+  }
+  return "Verified deterministic guard";
 }
 
 export function MednexusCopilot({
@@ -36,6 +74,7 @@ export function MednexusCopilot({
   activeMedicine,
   criticalDeficitUnits,
   recommendedDonorName,
+  workspaceMode = "guest",
   open,
   onOpenChange,
 }: MednexusCopilotProps) {
@@ -47,6 +86,7 @@ export function MednexusCopilot({
   const [error, setError] = useState<string | null>(null);
 
   const listEndRef = useRef<HTMLDivElement>(null);
+  const inFlightRef = useRef(false);
 
   // First-time proactive greeting once per browser session (~14 seconds after load)
   useEffect(() => {
@@ -71,11 +111,17 @@ export function MednexusCopilot({
 
   const sendQuestion = async (questionText: string) => {
     const trimmed = questionText.trim();
-    if (!trimmed || loading) return;
+    if (!trimmed || loading || inFlightRef.current) return;
 
+    inFlightRef.current = true;
     setError(null);
     setLoading(true);
     setInput("");
+
+    const recentHistory = messages.slice(-6).map((m) => ({
+      role: m.role,
+      text: m.text,
+    }));
 
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
@@ -85,28 +131,77 @@ export function MednexusCopilot({
     setMessages((prev) => [...prev, userMsg]);
 
     try {
-      const response: CopilotResponse =
-        await deterministicCopilotService.answerQuestion(
-          {
-            state,
-            activeFacilityId: activeFacility.id,
-            activeMedicineId: activeMedicine.id,
-          },
-          trimmed
+      const apiRes = await fetch("/api/copilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: trimmed,
+          workspaceMode,
+          activeFacilityId: activeFacility.id,
+          activeMedicineId: activeMedicine.id,
+          history: recentHistory,
+        }),
+      });
+
+      const json = (await apiRes.json()) as
+        | { ok: true; response: CopilotResponse }
+        | { ok: false; error: string };
+
+      if (!apiRes.ok || !json.ok) {
+        setError(
+          !json.ok && json.error
+            ? json.error
+            : "Copilot authorization or validation error."
         );
+        return;
+      }
 
       const assistantMsg: ChatMessage = {
         id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         role: "assistant",
-        text: response.answer,
-        bullets: response.bullets,
+        text: json.response.answer,
+        bullets: json.response.bullets,
+        source: json.response.source,
+        model: json.response.model ?? null,
+        fallbackReason: json.response.fallbackReason ?? null,
       };
       setMessages((prev) => [...prev, assistantMsg]);
     } catch {
-      setError(
-        "Unable to evaluate question against current inventory context. Please try again."
-      );
+      if (workspaceMode === "connected") {
+        setError(
+          "Unable to reach /api/copilot for authorized database context. Check connectivity and try again."
+        );
+        return;
+      }
+      try {
+        const fallback: CopilotResponse =
+          await deterministicCopilotService.answerQuestion(
+            {
+              state,
+              activeFacilityId: activeFacility.id,
+              activeMedicineId: activeMedicine.id,
+            },
+            trimmed
+          );
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            role: "assistant",
+            text: fallback.answer,
+            bullets: fallback.bullets,
+            source: "deterministic_fallback",
+            model: null,
+            fallbackReason: "network_unavailable",
+          },
+        ]);
+      } catch {
+        setError(
+          "Unable to evaluate question against current inventory context. Please try again."
+        );
+      }
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
   };
@@ -216,7 +311,9 @@ export function MednexusCopilot({
           {!minimized && (
             <>
               <div className="px-3.5 py-2 bg-[var(--mnx-surface-secondary)] border-b border-[var(--mnx-border)] text-[11.5px] text-[var(--mnx-text-secondary)]">
-                Rule-based operational assistant using verified domain outputs (Gemini API integration pending backend phase).
+                {workspaceMode === "connected"
+                  ? "Hybrid decision intelligence (Gemini + verified MEDNEXUS engine). AI explains authorized workspace data and cannot mutate stock."
+                  : "Deterministic operational intelligence in guest mode. Sign in with an authorized account to enable Gemini AI."}
               </div>
 
               <div className="p-3.5 space-y-3 h-[280px] overflow-y-auto overscroll-contain mnx-scroll">
@@ -240,25 +337,44 @@ export function MednexusCopilot({
                   </div>
                 ) : (
                   <>
-                    {messages.map((m) => (
-                      <div
-                        key={m.id}
-                        className={`p-3 rounded-lg text-[13px] ${
-                          m.role === "user"
-                            ? "bg-[var(--mnx-primary-soft)] border border-[var(--mnx-primary-border)] text-[var(--mnx-text-primary)] ml-6"
-                            : "bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-primary)] mr-2"
-                        }`}
-                      >
-                        <p className="font-medium">{m.text}</p>
-                        {m.bullets && m.bullets.length > 0 && (
-                          <ul className="mt-1.5 list-disc pl-4 space-y-1 text-[12.5px] text-[var(--mnx-text-secondary)]">
-                            {m.bullets.map((b) => (
-                              <li key={b}>{b}</li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                    ))}
+                    {messages.map((m) => {
+                      const sourceLabel =
+                        m.role === "assistant"
+                          ? formatFallbackBadge(m.source, m.model, m.fallbackReason)
+                          : null;
+                      return (
+                        <div
+                          key={m.id}
+                          className={`p-3 rounded-lg text-[13px] ${
+                            m.role === "user"
+                              ? "bg-[var(--mnx-primary-soft)] border border-[var(--mnx-primary-border)] text-[var(--mnx-text-primary)] ml-6"
+                              : "bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-primary)] mr-2"
+                          }`}
+                        >
+                          {sourceLabel && (
+                            <div className="mb-1.5 flex items-center justify-between gap-2">
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10.5px] font-medium border ${
+                                  m.source === "gemini"
+                                    ? "bg-[var(--mnx-positive-soft)] border-[var(--mnx-positive-border)] text-[var(--mnx-positive-text)]"
+                                    : "bg-[var(--mnx-surface)] border-[var(--mnx-border)] text-[var(--mnx-text-muted)]"
+                                }`}
+                              >
+                                {sourceLabel}
+                              </span>
+                            </div>
+                          )}
+                          <p className="font-medium">{m.text}</p>
+                          {m.bullets && m.bullets.length > 0 && (
+                            <ul className="mt-1.5 list-disc pl-4 space-y-1 text-[12.5px] text-[var(--mnx-text-secondary)]">
+                              {m.bullets.map((b) => (
+                                <li key={b}>{b}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      );
+                    })}
                     {loading && (
                       <div className="text-[12.5px] text-[var(--mnx-text-muted)]">
                         Evaluating workspace records…

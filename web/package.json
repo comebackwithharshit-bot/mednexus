@@ -8,10 +8,11 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "tsc --outDir /tmp/mednexus-domain-test --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck src/domain/__tests__/engine.test.ts src/lib/supabase/__tests__/supabase-foundation.test.ts && node --test /tmp/mednexus-domain-test/domain/__tests__/engine.test.js /tmp/mednexus-domain-test/lib/supabase/__tests__/supabase-foundation.test.js",
+    "test": "tsc --outDir /tmp/mednexus-domain-test --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck src/domain/__tests__/engine.test.ts src/lib/supabase/__tests__/supabase-foundation.test.ts src/lib/ai/__tests__/copilot-ai.test.ts && NODE_PATH=./node_modules node --test /tmp/mednexus-domain-test/domain/__tests__/engine.test.js /tmp/mednexus-domain-test/lib/supabase/__tests__/supabase-foundation.test.js /tmp/mednexus-domain-test/lib/ai/__tests__/copilot-ai.test.js",
     "test:integration": "tsc --outDir /tmp/mednexus-integration-test --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck src/lib/supabase/__tests__/remote-integration.test.ts && NODE_PATH=./node_modules node --test /tmp/mednexus-integration-test/lib/supabase/__tests__/remote-integration.test.js"
   },
   "dependencies": {
+    "@google/genai": "3.8.0",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.120.0",
     "maplibre-gl": "6.21.0",

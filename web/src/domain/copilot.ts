@@ -1,8 +1,8 @@
 /**
  * MEDNEXUS Copilot Intelligence Service
- * Typed interface prepared for future Gemini API integration, currently powered
- * strictly by deterministic domain calculations and DecisionContext.
- * Never invents stock counts, hospitals, or patient medical advice.
+ * Deterministic domain fallback and clinical-safety guard paired with
+ * server-side Gemini explanation support. Never invents stock counts,
+ * hospitals, or patient medical advice.
  */
 
 import { buildDecisionContext } from "./decision-context";
@@ -26,11 +26,18 @@ export interface CopilotQueryContext {
   readonly deliveryDeadlineMinutes?: number;
 }
 
+export type CopilotResponseSource =
+  | "deterministic_engine"
+  | "gemini"
+  | "deterministic_fallback";
+
 export interface CopilotResponse {
-  readonly source: "deterministic_engine";
+  readonly source: CopilotResponseSource;
   readonly answer: string;
   readonly bullets: readonly string[];
   readonly suggestedFollowUp?: string;
+  readonly model?: string | null;
+  readonly fallbackReason?: string | null;
 }
 
 export interface CopilotService {
@@ -342,7 +349,7 @@ export function answerCopilotDeterministically(
       "This local rule-based assistant supports operational questions on shortages, donor recommendations, batch expiry, procurement reorders, transfer status, and network availability.",
     bullets: [
       "Try selecting one of the suggested questions below, or specify a topic like 'shortages', 'expiry', 'reorder', or 'transfer status'.",
-      "Note: Responses are generated deterministically from verified domain calculations (Gemini API integration is scheduled for the backend phase).",
+      "Showing a deterministic operational summary from verified MEDNEXUS calculations.",
     ],
   };
 }
