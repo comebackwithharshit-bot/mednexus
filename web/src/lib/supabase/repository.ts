@@ -36,20 +36,49 @@ import {
   rejectTransfer,
   reserveTransferStock,
 } from "../../domain/workflow";
+import type { OperationalCalendarEvent } from "../../domain/calendar";
 import {
   mapDatabaseSnapshotToNetworkState,
+  mapNotificationRowToDerived,
+  mapOperationalEventRowToCalendar,
   type AuditEventRow,
   type ConsumptionHistoryRow,
+  type EmergencyRequestRow,
   type FacilityRow,
   type IncomingShipmentRow,
   type InventoryBatchRow,
   type InventoryPolicyRow,
   type MedicineRow,
+  type NotificationReadRow,
+  type NotificationRow,
+  type OperationalEventRow,
+  type PersistedNotificationItem,
   type ScenarioConfigRow,
   type TransferAllocationRow,
   type TransferRow,
   type TransportEstimateRow,
 } from "./mappers";
+
+export interface EmergencyRequestRecord {
+  readonly id: string;
+  readonly facilityId: FacilityId;
+  readonly medicineId: MedicineId;
+  readonly requestedUnits: number;
+  readonly deliveryDeadlineMinutes: number;
+  readonly status: "OPEN" | "IN_PROGRESS" | "FULFILLED" | "CANCELLED";
+  readonly requestedByName: string;
+  readonly notes: string | null;
+  readonly createdAtIso: string;
+}
+
+export interface ConnectedWorkspaceSnapshot {
+  readonly networkState: SimulationNetworkState;
+  readonly transferVersions: Readonly<Record<string, number>>;
+  readonly emergencyRequests: readonly EmergencyRequestRecord[];
+  readonly persistedNotifications: readonly PersistedNotificationItem[];
+  readonly readNotificationIds: readonly string[];
+  readonly persistedCalendarEvents: readonly OperationalCalendarEvent[];
+}
 
 export type RepositoryErrorCode =
   | "UNAUTHENTICATED"
@@ -271,6 +300,149 @@ export class SupabaseMednexusRepository implements MednexusRepository {
     });
 
     return { ok: true, data: state };
+  }
+
+  public async loadWorkspaceSnapshot(): Promise<
+    RepositoryResult<ConnectedWorkspaceSnapshot>
+  > {
+    const [
+      scenarioRes,
+      facilitiesRes,
+      medicinesRes,
+      batchesRes,
+      policiesRes,
+      consumptionRes,
+      shipmentsRes,
+      transportRes,
+      transfersRes,
+      allocationsRes,
+      auditRes,
+      emergencyRes,
+      notifRes,
+      notifReadsRes,
+      opEventsRes,
+    ] = await Promise.all([
+      this.supabase.from("scenario_config").select("*").eq("id", "default").single(),
+      this.supabase.from("facilities").select("*").order("id"),
+      this.supabase.from("medicines").select("*").order("sku_code"),
+      this.supabase.from("inventory_batches").select("*").order("expiry_date_iso"),
+      this.supabase.from("inventory_policies").select("*"),
+      this.supabase
+        .from("consumption_history")
+        .select("*")
+        .order("consumption_date"),
+      this.supabase.from("incoming_shipments").select("*"),
+      this.supabase.from("transport_estimates").select("*"),
+      this.supabase.from("transfers").select("*").order("proposed_at_iso"),
+      this.supabase.from("transfer_allocations").select("*"),
+      this.supabase.from("audit_events").select("*").order("timestamp_iso"),
+      this.supabase
+        .from("emergency_requests")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      this.supabase
+        .from("notifications")
+        .select("*")
+        .is("resolved_at", null)
+        .order("created_at", { ascending: false }),
+      this.supabase.from("notification_reads").select("*"),
+      this.supabase
+        .from("operational_events")
+        .select("*")
+        .order("scheduled_date"),
+    ]);
+
+    const errors = [
+      scenarioRes.error,
+      facilitiesRes.error,
+      medicinesRes.error,
+      batchesRes.error,
+      policiesRes.error,
+      consumptionRes.error,
+      shipmentsRes.error,
+      transportRes.error,
+      transfersRes.error,
+      allocationsRes.error,
+      auditRes.error,
+      emergencyRes.error,
+      notifRes.error,
+      notifReadsRes.error,
+      opEventsRes.error,
+    ].filter((err): err is NonNullable<typeof err> => err !== null);
+
+    if (errors.length > 0) {
+      const classified = classifyPostgresError(errors[0]);
+      return { ok: false, ...classified };
+    }
+
+    const transferRows = (transfersRes.data ?? []) as TransferRow[];
+    const networkState = mapDatabaseSnapshotToNetworkState({
+      scenarioConfig: scenarioRes.data as ScenarioConfigRow,
+      facilities: (facilitiesRes.data ?? []) as FacilityRow[],
+      medicines: (medicinesRes.data ?? []) as MedicineRow[],
+      batches: (batchesRes.data ?? []) as InventoryBatchRow[],
+      policies: (policiesRes.data ?? []) as InventoryPolicyRow[],
+      consumptionHistory: (consumptionRes.data ?? []) as ConsumptionHistoryRow[],
+      incomingShipments: (shipmentsRes.data ?? []) as IncomingShipmentRow[],
+      transportEstimates: (transportRes.data ?? []) as TransportEstimateRow[],
+      transfers: transferRows,
+      transferAllocations: (allocationsRes.data ?? []) as TransferAllocationRow[],
+      auditEvents: (auditRes.data ?? []) as AuditEventRow[],
+    });
+
+    const transferVersions: Record<string, number> = {};
+    for (const tr of transferRows) {
+      transferVersions[tr.id] = tr.version;
+    }
+
+    const emergencyRequests = ((emergencyRes.data ?? []) as EmergencyRequestRow[]).map<EmergencyRequestRecord>(
+      (r) => ({
+        id: r.id,
+        facilityId: r.facility_id,
+        medicineId: r.medicine_id,
+        requestedUnits: r.requested_units,
+        deliveryDeadlineMinutes: r.delivery_deadline_minutes,
+        status: r.status,
+        requestedByName: r.requested_by_name,
+        notes: r.notes,
+        createdAtIso: r.created_at,
+      })
+    );
+
+    const persistedNotifications = ((notifRes.data ?? []) as NotificationRow[]).map(
+      (row) =>
+        mapNotificationRowToDerived(
+          row,
+          networkState.facilities,
+          networkState.medicines
+        )
+    );
+
+    const readNotificationIds = (
+      (notifReadsRes.data ?? []) as NotificationReadRow[]
+    ).map((r) => r.notification_id);
+
+    const persistedCalendarEvents = (
+      (opEventsRes.data ?? []) as OperationalEventRow[]
+    ).map((row) =>
+      mapOperationalEventRowToCalendar(
+        row,
+        networkState.facilities,
+        networkState.medicines
+      )
+    );
+
+    return {
+      ok: true,
+      data: {
+        networkState,
+        transferVersions,
+        emergencyRequests,
+        persistedNotifications,
+        readNotificationIds,
+        persistedCalendarEvents,
+      },
+    };
   }
 
   public async createMedicine(

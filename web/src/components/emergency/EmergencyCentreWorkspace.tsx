@@ -10,6 +10,7 @@ import type {
   TransferProposal,
   TransferStatus,
 } from "@/domain/types";
+import type { EmergencyRequestRecord } from "@/lib/supabase/repository";
 import { WarningIcon } from "../icons/MedicalIcons";
 
 interface EmergencyCentreWorkspaceProps {
@@ -35,6 +36,15 @@ interface EmergencyCentreWorkspaceProps {
   readonly onCancelTransfer: (transferId: string, reason: string) => void;
   readonly onOpenPassport: (facilityId: FacilityId, medicineId: MedicineId) => void;
   readonly onOpenContacts: () => void;
+  readonly isConnectedMode?: boolean;
+  readonly transferBusy?: boolean;
+  readonly emergencyRequests?: readonly EmergencyRequestRecord[];
+  readonly onOpenPersistentEmergencyRequest?: (
+    facilityId: FacilityId,
+    medicineId: MedicineId,
+    requestedUnits: number,
+    deadlineMinutes: number
+  ) => Promise<void>;
 }
 
 const WORKFLOW_STEPS: readonly {
@@ -97,6 +107,10 @@ export function EmergencyCentreWorkspace({
   onCancelTransfer,
   onOpenPassport,
   onOpenContacts,
+  isConnectedMode = false,
+  transferBusy = false,
+  emergencyRequests = [],
+  onOpenPersistentEmergencyRequest,
 }: EmergencyCentreWorkspaceProps) {
   const facility =
     state.facilities.find((f) => f.id === activeFacilityId) ??
@@ -430,13 +444,70 @@ export function EmergencyCentreWorkspace({
                   {medicine.name} at {facility.name}
                 </h2>
               </div>
-              <span className="text-[12.5px] text-[var(--mnx-text-secondary)]">
-                Delivery deadline:{" "}
-                <strong className="text-[var(--mnx-text-primary)] tabular-nums">
-                  {deadlineMinutes} min
-                </strong>
-              </span>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="text-[12.5px] text-[var(--mnx-text-secondary)]">
+                  Delivery deadline:{" "}
+                  <strong className="text-[var(--mnx-text-primary)] tabular-nums">
+                    {deadlineMinutes} min
+                  </strong>
+                </span>
+                {isConnectedMode &&
+                  onOpenPersistentEmergencyRequest &&
+                  shortfallUnits > 0 && (
+                    <button
+                      type="button"
+                      disabled={transferBusy}
+                      onClick={() =>
+                        void onOpenPersistentEmergencyRequest(
+                          facility.id,
+                          medicine.id,
+                          shortfallUnits,
+                          deadlineMinutes
+                        )
+                      }
+                      className="h-8 px-3 rounded-md bg-[var(--mnx-primary-soft)] hover:bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-primary-border)] text-[12px] font-medium text-[var(--mnx-accent)] disabled:opacity-50"
+                    >
+                      {transferBusy
+                        ? "Saving..."
+                        : `Log Emergency Request (${shortfallUnits} ${medicine.unit}s)`}
+                    </button>
+                  )}
+              </div>
             </div>
+
+            {isConnectedMode &&
+              emergencyRequests.some(
+                (r) =>
+                  r.facilityId === facility.id &&
+                  r.medicineId === medicine.id &&
+                  (r.status === "OPEN" || r.status === "IN_PROGRESS")
+              ) && (
+                <div className="px-3 py-2 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[12px] text-[var(--mnx-text-secondary)] flex flex-wrap items-center justify-between gap-2">
+                  {(() => {
+                    const activeReq = emergencyRequests.find(
+                      (r) =>
+                        r.facilityId === facility.id &&
+                        r.medicineId === medicine.id &&
+                        (r.status === "OPEN" || r.status === "IN_PROGRESS")
+                    )!;
+                    return (
+                      <>
+                        <span>
+                          Active DB Emergency Request{" "}
+                          <strong className="font-mono text-[var(--mnx-text-primary)]">
+                            {activeReq.id}
+                          </strong>{" "}
+                          ({activeReq.requestedUnits} {medicine.unit}s ·{" "}
+                          {activeReq.deliveryDeadlineMinutes}m deadline)
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-[var(--mnx-surface)] border border-[var(--mnx-border)] font-mono text-[11px] font-medium text-[var(--mnx-text-primary)]">
+                          {activeReq.status}
+                        </span>
+                      </>
+                    );
+                  })()}
+                </div>
+              )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
               <div className="p-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)]">
@@ -831,6 +902,7 @@ export function EmergencyCentreWorkspace({
                   <button
                     type="button"
                     disabled={
+                      transferBusy ||
                       !selectedCandidate ||
                       !selectedCandidate.eligible ||
                       selectedCandidate.recommendedTransferUnits <= 0
@@ -873,8 +945,9 @@ export function EmergencyCentreWorkspace({
                 <div className="space-y-2">
                   <button
                     type="button"
+                    disabled={transferBusy}
                     onClick={() => onOpenApprovalConfirm(activeTransfer.id)}
-                    className="w-full min-h-[44px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[14px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+                    className="w-full min-h-[44px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] disabled:opacity-45 text-[var(--mnx-on-primary)] text-[14px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
                   >
                     Review and Approve ({activeTransfer.requestedUnits}{" "}
                     {medicine.unit}s)
@@ -903,16 +976,17 @@ export function EmergencyCentreWorkspace({
                 <div className="flex gap-2">
                   <button
                     type="button"
+                    disabled={transferBusy}
                     onClick={() => onReserveTransfer(activeTransfer.id)}
-                    className="flex-1 min-h-[44px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+                    className="flex-1 min-h-[44px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] disabled:opacity-45 text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
                   >
-                    Reserve Stock ({activeTransfer.requestedUnits}{" "}
-                    {medicine.unit}s)
+                    {transferBusy ? "Reserving..." : `Reserve Stock (${activeTransfer.requestedUnits} ${medicine.unit}s)`}
                   </button>
                   <button
                     type="button"
+                    disabled={transferBusy}
                     onClick={() => setClosurePrompt((v) => !v)}
-                    className="min-h-[44px] px-3.5 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13px] font-medium text-[var(--mnx-text-secondary)]"
+                    className="min-h-[44px] px-3.5 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13px] font-medium text-[var(--mnx-text-secondary)] disabled:opacity-45"
                   >
                     Cancel
                   </button>
@@ -921,15 +995,17 @@ export function EmergencyCentreWorkspace({
                 <div className="flex gap-2">
                   <button
                     type="button"
+                    disabled={transferBusy}
                     onClick={() => onDispatchTransfer(activeTransfer.id)}
-                    className="flex-1 min-h-[44px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+                    className="flex-1 min-h-[44px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] disabled:opacity-45 text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
                   >
-                    Dispatch ({activeTransfer.simulatedEtaMinutes ?? "—"}m est.)
+                    {transferBusy ? "Dispatching..." : `Dispatch (${activeTransfer.simulatedEtaMinutes ?? "—"}m est.)`}
                   </button>
                   <button
                     type="button"
+                    disabled={transferBusy}
                     onClick={() => setClosurePrompt((v) => !v)}
-                    className="min-h-[44px] px-3.5 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13px] font-medium text-[var(--mnx-text-secondary)]"
+                    className="min-h-[44px] px-3.5 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13px] font-medium text-[var(--mnx-text-secondary)] disabled:opacity-45"
                   >
                     Release
                   </button>
@@ -937,19 +1013,20 @@ export function EmergencyCentreWorkspace({
               ) : activeTransfer.status === "DISPATCHED" ? (
                 <button
                   type="button"
+                  disabled={transferBusy}
                   onClick={() => onConfirmReceipt(activeTransfer.id)}
-                  className="w-full min-h-[44px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+                  className="w-full min-h-[44px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] disabled:opacity-45 text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
                 >
-                  Confirm Receipt (+{activeTransfer.requestedUnits}{" "}
-                  {medicine.unit}s)
+                  {transferBusy ? "Confirming..." : `Confirm Receipt (+${activeTransfer.requestedUnits} ${medicine.unit}s)`}
                 </button>
               ) : (
                 <button
                   type="button"
+                  disabled={transferBusy}
                   onClick={() => onReconcileTransfer(activeTransfer.id)}
-                  className="w-full min-h-[44px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+                  className="w-full min-h-[44px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] disabled:opacity-45 text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
                 >
-                  Reconcile
+                  {transferBusy ? "Reconciling..." : "Reconcile"}
                 </button>
               )}
             </div>

@@ -213,7 +213,7 @@ export function deriveOperationalNotifications(params: {
           recommendedAction: "Inspect Batch Expiry",
           timestampLabel: "Expiry",
           targetWorkspace: "medicine-inventory",
-          targetSubTab: "batch-expiry",
+          targetSubTab: "expiring-soon",
         });
       }
     }

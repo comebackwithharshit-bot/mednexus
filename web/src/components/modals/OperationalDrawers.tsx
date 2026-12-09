@@ -3,11 +3,16 @@
 import { useEffect, useState } from "react";
 import type { MedicinePassportRecord } from "@/domain/passport";
 import type {
-  FacilityId,
   HospitalFacility,
   MedicineDefinition,
   TransferProposal,
 } from "@/domain/types";
+import {
+  formatRoleLabel,
+  hasActiveMembership,
+  type MednexusSessionContext,
+} from "@/lib/supabase/auth";
+import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { CloseIcon, MednexusMark, ShieldCheckIcon, WarningIcon } from "../icons/MedicalIcons";
 import { MedicinePassportView } from "../passport/MedicinePassportView";
 
@@ -17,6 +22,9 @@ export function ApprovalConfirmModal({
   donorName,
   recipientName,
   medicine,
+  isConnectedMode = false,
+  authenticatedActorName,
+  submitting = false,
   onClose,
   onConfirmApproval,
 }: {
@@ -25,6 +33,9 @@ export function ApprovalConfirmModal({
   readonly donorName: string;
   readonly recipientName: string;
   readonly medicine: MedicineDefinition;
+  readonly isConnectedMode?: boolean;
+  readonly authenticatedActorName?: string | null;
+  readonly submitting?: boolean;
   readonly onClose: () => void;
   readonly onConfirmApproval: (transferId: string, approverName: string) => void;
 }) {
@@ -34,21 +45,25 @@ export function ApprovalConfirmModal({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !submitting) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, submitting, onClose]);
 
   if (!open || !transfer) return null;
 
+  const effectiveApprover = isConnectedMode
+    ? authenticatedActorName?.trim() || "Authenticated Approver"
+    : approverName.trim();
+
   const handleSubmit = () => {
-    if (!approverName.trim()) {
+    if (!effectiveApprover) {
       setError("Please enter an authorized approver name.");
       return;
     }
     setError(null);
-    onConfirmApproval(transfer.id, approverName.trim());
+    onConfirmApproval(transfer.id, effectiveApprover);
   };
 
   return (
@@ -102,21 +117,34 @@ export function ApprovalConfirmModal({
         </div>
 
         <div>
-          <label
-            htmlFor="approver-identity-input"
-            className="block text-[13px] font-medium text-[var(--mnx-text-primary)] mb-1"
-          >
-            Authorized Approver Name (Demo Workflow Gate)
-          </label>
-          <input
-            id="approver-identity-input"
-            name="approverIdentity"
-            type="text"
-            autoComplete="off"
-            value={approverName}
-            onChange={(e) => setApproverName(e.target.value)}
-            className="w-full h-10 px-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[14px] text-[var(--mnx-text-primary)] focus:outline-none focus:bg-[var(--mnx-surface)] focus:ring-2 focus:ring-[var(--mnx-focus)]"
-          />
+          {isConnectedMode ? (
+            <div className="p-3 rounded-md bg-[var(--mnx-primary-soft)] border border-[var(--mnx-primary-border)] text-[13px] text-[var(--mnx-text-primary)]">
+              <div className="font-medium">
+                Server-Verified Approver: {effectiveApprover}
+              </div>
+              <p className="mt-1 text-[12px] text-[var(--mnx-text-secondary)]">
+                Authorization is verified against your Supabase session and active facility membership inside PostgreSQL (`rpc_approve_transfer`).
+              </p>
+            </div>
+          ) : (
+            <>
+              <label
+                htmlFor="approver-identity-input"
+                className="block text-[13px] font-medium text-[var(--mnx-text-primary)] mb-1"
+              >
+                Authorized Approver Name (Demo Workflow Gate)
+              </label>
+              <input
+                id="approver-identity-input"
+                name="approverIdentity"
+                type="text"
+                autoComplete="off"
+                value={approverName}
+                onChange={(e) => setApproverName(e.target.value)}
+                className="w-full h-10 px-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[14px] text-[var(--mnx-text-primary)] focus:outline-none focus:bg-[var(--mnx-surface)] focus:ring-2 focus:ring-[var(--mnx-focus)]"
+              />
+            </>
+          )}
           {error && (
             <p className="mt-1 text-[12.5px] text-[var(--mnx-critical-text)]">
               {error}
@@ -130,17 +158,19 @@ export function ApprovalConfirmModal({
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--mnx-border)]">
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
-            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-primary)] text-[13.5px] font-medium"
+            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-primary)] text-[13.5px] font-medium disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="button"
+            disabled={submitting}
             onClick={handleSubmit}
-            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium"
+            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium disabled:opacity-50"
           >
-            Confirm Approval
+            {submitting ? "Authorizing..." : "Confirm Approval"}
           </button>
         </div>
       </div>
@@ -406,8 +436,12 @@ export function FacilityContactsModal({
 interface AccountAuthModalProps {
   readonly open: boolean;
   readonly facilities: readonly HospitalFacility[];
-  readonly activeFacilityId: FacilityId;
-  readonly onSelectFacility: (facilityId: FacilityId) => void;
+  readonly session: MednexusSessionContext;
+  readonly workspaceMode: "guest" | "connected";
+  readonly supabaseConfigured: boolean;
+  readonly onAuthenticatedSuccess: () => Promise<void>;
+  readonly onSignOut: () => Promise<void>;
+  readonly onSwitchMode: (mode: "guest" | "connected") => void;
   readonly onClose: () => void;
 }
 
@@ -415,10 +449,14 @@ export function AccountAuthModal(props: AccountAuthModalProps) {
   if (!props.open) return null;
   return (
     <AccountAuthModalInner
-      key={props.activeFacilityId}
+      key={props.session.userId ?? "guest"}
       facilities={props.facilities}
-      activeFacilityId={props.activeFacilityId}
-      onSelectFacility={props.onSelectFacility}
+      session={props.session}
+      workspaceMode={props.workspaceMode}
+      supabaseConfigured={props.supabaseConfigured}
+      onAuthenticatedSuccess={props.onAuthenticatedSuccess}
+      onSignOut={props.onSignOut}
+      onSwitchMode={props.onSwitchMode}
       onClose={props.onClose}
     />
   );
@@ -426,35 +464,95 @@ export function AccountAuthModal(props: AccountAuthModalProps) {
 
 function AccountAuthModalInner({
   facilities,
-  activeFacilityId,
-  onSelectFacility,
+  session,
+  workspaceMode,
+  supabaseConfigured,
+  onAuthenticatedSuccess,
+  onSignOut,
+  onSwitchMode,
   onClose,
 }: Omit<AccountAuthModalProps, "open">) {
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState("Hospital Inventory Manager");
-  const [assignedFacility, setAssignedFacility] =
-    useState<FacilityId>(activeFacilityId);
+  const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !submitting) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [submitting, onClose]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !email.includes("@")) {
-      setStatusMessage("Enter a valid institutional email address.");
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      setErrorMessage("Enter a valid institutional email address.");
       return;
     }
-    onSelectFacility(assignedFacility);
-    setStatusMessage(
-      "Supabase authentication is scheduled for the backend phase. Switched to demonstration session for the selected facility without storing credentials."
-    );
+    if (!password) {
+      setErrorMessage("Enter your password to authenticate with Supabase.");
+      return;
+    }
+
+    const supabase = createBrowserSupabaseClient();
+    if (!supabase) {
+      setErrorMessage(
+        "Supabase environment configuration is unavailable in this workspace."
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      });
+
+      if (error) {
+        setErrorMessage(error.message);
+        return;
+      }
+
+      setPassword("");
+      await onAuthenticatedSuccess();
+      setStatusMessage("Signed in. Connected workspace loaded.");
+      onClose();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Authentication request failed unexpectedly."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  const handleSignOutClick = async () => {
+    setSubmitting(true);
+    setErrorMessage(null);
+    try {
+      await onSignOut();
+      onClose();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Failed to sign out cleanly."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const facilityNameMap = new Map(facilities.map((f) => [f.id, f.name]));
+  const activeMembershipsExist = hasActiveMembership(session);
 
   return (
     <div
@@ -463,7 +561,7 @@ function AccountAuthModalInner({
       aria-labelledby="auth-modal-title"
       className="fixed inset-0 z-50 bg-[#18232D]/45 flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-[460px] bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] p-5 space-y-4 overscroll-contain shadow-sm">
+      <div className="w-full max-w-[480px] bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] p-5 space-y-4 overscroll-contain shadow-sm max-h-[90vh] overflow-y-auto mnx-scroll">
         <div className="flex items-start justify-between gap-2 border-b border-[var(--mnx-border)] pb-3">
           <div className="flex items-center gap-2.5">
             <MednexusMark className="w-7 h-7" />
@@ -472,121 +570,184 @@ function AccountAuthModalInner({
                 id="auth-modal-title"
                 className="text-[17px] font-semibold text-[var(--mnx-text-primary)]"
               >
-                MEDNEXUS Account &amp; Sign-In
+                MEDNEXUS Account &amp; Workspace Access
               </h2>
               <p className="text-[12px] text-[var(--mnx-text-muted)]">
-                Healthcare Supply Intelligence · Auth Ready UI
+                Supabase SSR Authentication &amp; Role-Based Database Access
               </p>
             </div>
           </div>
           <button
             type="button"
             aria-label="Close account modal"
+            disabled={submitting}
             onClick={onClose}
-            className="h-8 w-8 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] inline-flex items-center justify-center"
+            className="h-8 w-8 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] inline-flex items-center justify-center disabled:opacity-50"
           >
             <CloseIcon className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-3 rounded-md bg-[var(--mnx-primary-soft)] border border-[var(--mnx-primary-border)] text-[12.5px] text-[var(--mnx-text-primary)]">
-          <strong>Current Session:</strong> Demo Manager (Dr. R. Kulkarni · Pharmacy Lead). Authenticated facility RBAC via Supabase Auth is pending backend integration.
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <div>
-            <label
-              htmlFor="auth-email"
-              className="block text-[13px] font-medium text-[var(--mnx-text-primary)] mb-1"
-            >
-              Hospital manager email
-            </label>
-            <input
-              id="auth-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="manager@hospital.org"
-              className="w-full h-10 px-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[14px] text-[var(--mnx-text-primary)]"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="auth-facility"
-                className="block text-[13px] font-medium text-[var(--mnx-text-primary)] mb-1"
-              >
-                Assigned facility
-              </label>
-              <select
-                id="auth-facility"
-                value={assignedFacility}
-                onChange={(e) => setAssignedFacility(e.target.value)}
-                className="w-full h-10 px-2.5 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13.5px] text-[var(--mnx-text-primary)]"
-              >
-                {facilities.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
+        {/* Active Session Context */}
+        {session.authenticated ? (
+          <div className="space-y-3">
+            <div className="p-3.5 rounded-md bg-[var(--mnx-primary-soft)] border border-[var(--mnx-primary-border)] space-y-1.5 text-[13px] text-[var(--mnx-text-primary)]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold">{session.displayName}</span>
+                <span className="px-2 py-0.5 rounded bg-[var(--mnx-surface)] border border-[var(--mnx-border)] text-[11.5px] font-medium">
+                  {workspaceMode === "connected"
+                    ? "Connected Database"
+                    : "Guest Demo View"}
+                </span>
+              </div>
+              <div className="text-[12.5px] text-[var(--mnx-text-secondary)]">
+                {session.email} · Account status: {session.accountStatus}
+              </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="auth-role"
-                className="block text-[13px] font-medium text-[var(--mnx-text-primary)] mb-1"
+            <div className="space-y-1.5">
+              <div className="text-[12.5px] font-semibold text-[var(--mnx-text-primary)]">
+                Server-Verified Facility Memberships
+              </div>
+              {session.memberships.length === 0 ? (
+                <div
+                  role="status"
+                  className="p-3 rounded-md bg-[var(--mnx-warning-soft)] border border-[var(--mnx-warning-border)] text-[12.5px] text-[var(--mnx-warning-text)]"
+                >
+                  No active facility memberships are assigned to this account. Operational reads and mutations are restricted until an administrator assigns a facility role.
+                </div>
+              ) : (
+                <ul className="divide-y divide-[var(--mnx-border)] border border-[var(--mnx-border)] rounded-md overflow-hidden">
+                  {session.memberships.map((m) => (
+                    <li
+                      key={`${m.facilityId}-${m.role}`}
+                      className="px-3 py-2 bg-[var(--mnx-surface-secondary)] flex items-center justify-between gap-2 text-[12.5px]"
+                    >
+                      <span className="font-medium text-[var(--mnx-text-primary)]">
+                        {facilityNameMap.get(m.facilityId) ?? m.facilityId}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-[var(--mnx-surface)] border border-[var(--mnx-border)] text-[11.5px] font-medium text-[var(--mnx-text-secondary)]">
+                        {formatRoleLabel(m.role)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--mnx-border)]">
+              <button
+                type="button"
+                disabled={submitting || (!activeMembershipsExist && workspaceMode === "guest")}
+                onClick={() => {
+                  onSwitchMode(
+                    workspaceMode === "connected" ? "guest" : "connected"
+                  );
+                  onClose();
+                }}
+                className="min-h-[40px] px-3.5 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13px] font-medium text-[var(--mnx-text-primary)] disabled:opacity-50"
               >
-                Operational role
-              </label>
-              <select
-                id="auth-role"
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                className="w-full h-10 px-2.5 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13.5px] text-[var(--mnx-text-primary)]"
+                {workspaceMode === "connected"
+                  ? "Explore Isolated Guest Demo"
+                  : "Switch to Connected Database"}
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleSignOutClick}
+                className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-critical-soft)] border border-[var(--mnx-critical-border)] text-[13px] font-medium text-[var(--mnx-critical-text)] disabled:opacity-50"
               >
-                <option value="Hospital Inventory Manager">
-                  Inventory Manager
-                </option>
-                <option value="Authorized Hospital Approver">
-                  Authorized Approver
-                </option>
-                <option value="Regional Supply Coordinator">
-                  Supply Coordinator
-                </option>
-              </select>
+                {submitting ? "Signing out..." : "Sign Out"}
+              </button>
             </div>
           </div>
-
-          {statusMessage && (
-            <div
-              role="status"
-              className="p-2.5 rounded-md bg-[var(--mnx-warning-soft)] border border-[var(--mnx-warning-border)] text-[12.5px] text-[var(--mnx-warning-text)]"
-            >
-              {statusMessage}
+        ) : (
+          <div className="space-y-3">
+            <div className="p-3 rounded-md bg-[var(--mnx-primary-soft)] border border-[var(--mnx-primary-border)] text-[12.5px] text-[var(--mnx-text-primary)]">
+              <strong>Guest Demonstration Workspace:</strong> Exploring isolated fictional local data. Signing in connects to the PostgreSQL database according to your server-assigned facility role.
             </div>
-          )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--mnx-border)]">
-            <button
-              type="button"
-              onClick={() => {
-                onSelectFacility(assignedFacility);
-                onClose();
-              }}
-              className="min-h-[40px] px-3.5 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13px] font-medium text-[var(--mnx-text-primary)]"
-            >
-              Continue Demo Session
-            </button>
-            <button
-              type="submit"
-              className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13px] font-medium"
-            >
-              Verify Sign-In Flow
-            </button>
+            <form onSubmit={handleSubmit} className="space-y-3">
+              <div>
+                <label
+                  htmlFor="auth-email"
+                  className="block text-[13px] font-medium text-[var(--mnx-text-primary)] mb-1"
+                >
+                  Authorized email address
+                </label>
+                <input
+                  id="auth-email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="coordinator@hospital.org"
+                  className="w-full h-10 px-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[14px] text-[var(--mnx-text-primary)]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="auth-password"
+                  className="block text-[13px] font-medium text-[var(--mnx-text-primary)] mb-1"
+                >
+                  Password
+                </label>
+                <input
+                  id="auth-password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter password"
+                  className="w-full h-10 px-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[14px] text-[var(--mnx-text-primary)]"
+                />
+              </div>
+
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded-md bg-[var(--mnx-critical-soft)] border border-[var(--mnx-critical-border)] text-[12.5px] text-[var(--mnx-critical-text)]"
+                >
+                  {errorMessage}
+                </div>
+              )}
+
+              {statusMessage && (
+                <div
+                  role="status"
+                  className="p-2.5 rounded-md bg-[var(--mnx-positive-soft)] border border-[var(--mnx-positive-border)] text-[12.5px] text-[var(--mnx-positive-text)]"
+                >
+                  {statusMessage}
+                </div>
+              )}
+
+              <p className="text-[11.5px] text-[var(--mnx-text-muted)]">
+                Roles and facility permissions are enforced strictly by Supabase Auth &amp; PostgreSQL RLS and cannot be self-assigned from this form.
+              </p>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--mnx-border)]">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={onClose}
+                  className="min-h-[40px] px-3.5 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13px] font-medium text-[var(--mnx-text-primary)] disabled:opacity-50"
+                >
+                  Continue Guest Demo
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || !supabaseConfigured}
+                  className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13px] font-medium disabled:opacity-50"
+                >
+                  {submitting ? "Signing in..." : "Sign In to Database"}
+                </button>
+              </div>
+            </form>
           </div>
-        </form>
+        )}
       </div>
     </div>
   );

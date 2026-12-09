@@ -12,6 +12,7 @@ import type { NavModuleId } from "../types";
 
 interface RiskCalendarViewProps {
   readonly state: SimulationNetworkState;
+  readonly extraEvents?: readonly OperationalCalendarEvent[];
   readonly onNavigateWorkspace: (
     workspace: NavModuleId,
     facilityId?: string,
@@ -47,6 +48,7 @@ function toDateKey(year: number, monthIdx: number, day: number): string {
 
 export function RiskCalendarView({
   state,
+  extraEvents = [],
   onNavigateWorkspace,
 }: RiskCalendarViewProps) {
   const scenarioDateKey = state.simulationClockIso.slice(0, 10);
@@ -68,7 +70,15 @@ export function RiskCalendarView({
   const [activeEvent, setActiveEvent] =
     useState<OperationalCalendarEvent | null>(null);
 
-  const allEvents = useMemo(() => deriveCalendarEvents(state), [state]);
+  const allEvents = useMemo(() => {
+    const derived = deriveCalendarEvents(state);
+    if (extraEvents.length === 0) return derived;
+    const seen = new Set(derived.map((e) => e.id));
+    const extras = extraEvents.filter((e) => !seen.has(e.id));
+    return [...derived, ...extras].sort((a, b) =>
+      a.dateKey.localeCompare(b.dateKey)
+    );
+  }, [state, extraEvents]);
   const filteredEvents = useMemo(
     () =>
       allEvents.filter((e) => {

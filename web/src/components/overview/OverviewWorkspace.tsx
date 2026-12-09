@@ -104,7 +104,7 @@ export function OverviewWorkspace({
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => onNavigateModule("medicine-inventory", "stock-levels")}
+            onClick={() => onNavigateModule("medicine-inventory", "all-medicines")}
             className="h-10 px-3.5 rounded-md bg-[var(--mnx-surface)] hover:bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13.5px] font-medium text-[var(--mnx-text-primary)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
           >
             Manage Inventory
@@ -183,7 +183,7 @@ export function OverviewWorkspace({
 
         <button
           type="button"
-          onClick={() => onNavigateModule("medicine-inventory", "batch-expiry")}
+          onClick={() => onNavigateModule("medicine-inventory", "expiring-soon")}
           className="group p-4 text-left hover:bg-[var(--mnx-surface-secondary)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
         >
           <div className="text-[12.5px] font-medium text-[var(--mnx-text-secondary)]">

@@ -243,7 +243,7 @@ describe(
       });
     });
 
-    it("4. enforces full conserved transfer lifecycle, safety stock guard & duplicate reservation rejection", async () => {
+    it("4. verifies receiveStock persistence, role separation on approval, and complete isolated transfer lifecycle", async () => {
       const managerEmail = process.env.SUPABASE_TEST_USER_EMAIL;
       const managerPassword = process.env.SUPABASE_TEST_USER_PASSWORD;
       const approverEmail = process.env.SUPABASE_TEST_APPROVER_EMAIL;
@@ -285,80 +285,137 @@ describe(
       const mgrRepo = new SupabaseMednexusRepository(mgrClient);
       const appRepo = new SupabaseMednexusRepository(appClient);
 
+      const uniqueTag = Date.now().toString().slice(-6);
+      // Create an isolated test medicine at Nerul so canonical med-x 3 AM scenario remains untouched
+      const medRes = await mgrRepo.createMedicine({
+        name: `Integration Test Vial ${uniqueTag}`,
+        skuCode: `MED-IT-${uniqueTag}`,
+        strength: "100 mg",
+        formulation: "IV Solution",
+        unit: "vial",
+        storageRequirement: "ambient",
+        facilityId: "hosp-b-nerul",
+        safetyStockUnits: 15,
+        initialQuantity: 40,
+        lotNumber: `IT-NRL-${uniqueTag}`,
+        expiryDateIso: "2027-09-15T00:00:00+05:30",
+        actorName: "Integration Manager",
+      });
+      assert.equal(medRes.ok, true);
+      if (!medRes.ok) return;
+      const isoMedId = medRes.data.medicineId;
+
+      // Receive Stock persistence check at Vashi on the isolated SKU
+      const recvRes = await mgrRepo.receiveStock({
+        medicineId: isoMedId,
+        facilityId: "hosp-a-vashi",
+        lotNumber: `IT-VSH-${uniqueTag}`,
+        quantity: 12,
+        expiryDateIso: "2027-10-01T00:00:00+05:30",
+        supplierReference: `PO-IT-${uniqueTag}`,
+        idempotencyKey: `it-recv-${uniqueTag}`,
+        actorName: "Integration Manager",
+      });
+      assert.equal(recvRes.ok, true);
+
+      const afterRecv = await mgrRepo.loadWorkspaceSnapshot();
+      assert.equal(afterRecv.ok, true);
+      if (afterRecv.ok) {
+        const persistedBatch = afterRecv.data.networkState.batches.find(
+          (b) => b.lotNumber === `IT-VSH-${uniqueTag}` && b.medicineId === isoMedId
+        );
+        assert.ok(persistedBatch);
+        assert.equal(persistedBatch.quantity, 12);
+      }
+
+      // Propose transfer of 10 units (40 initial - 15 safety = 25 transferable)
       const propRes = await mgrRepo.createTransferProposal({
-        medicineId: "med-x",
+        medicineId: isoMedId,
         fromFacilityId: "hosp-b-nerul",
         toFacilityId: "hosp-a-vashi",
-        requestedUnits: 5,
-        idempotencyKey: `it-tr-life-${Date.now()}`,
+        requestedUnits: 10,
+        idempotencyKey: `it-tr-life-${uniqueTag}`,
         actorName: "Integration Manager",
       });
       assert.equal(propRes.ok, true);
       if (!propRes.ok) return;
-
       const transferId = propRes.data.transferId;
 
-      assert.equal(
-        (
-          await appRepo.approveTransfer({
-            transferId,
-            expectedVersion: 1,
-            actorName: "Integration Approver",
-          })
-        ).ok,
-        true
-      );
-      assert.equal(
-        (
-          await appRepo.reserveTransfer({
-            transferId,
-            expectedVersion: 2,
-            actorName: "Integration Approver",
-          })
-        ).ok,
-        true
-      );
-      // Duplicate reservation must fail cleanly
-      assert.equal(
-        (
-          await appRepo.reserveTransfer({
-            transferId,
-            expectedVersion: 2,
-            actorName: "Integration Approver",
-          })
-        ).ok,
-        false
-      );
-      assert.equal(
-        (
-          await appRepo.dispatchTransfer({
-            transferId,
-            expectedVersion: 3,
-            actorName: "Integration Approver",
-          })
-        ).ok,
-        true
-      );
-      assert.equal(
-        (
-          await appRepo.confirmTransferReceipt({
-            transferId,
-            expectedVersion: 4,
-            actorName: "Integration Approver",
-          })
-        ).ok,
-        true
-      );
-      assert.equal(
-        (
-          await appRepo.reconcileTransfer({
-            transferId,
-            expectedVersion: 5,
-            actorName: "Integration Approver",
-          })
-        ).ok,
-        true
-      );
+      // Separation of duties: Manager CANNOT approve their own or any transfer
+      const mgrApproveAttempt = await mgrRepo.approveTransfer({
+        transferId,
+        expectedVersion: 1,
+        actorName: "Integration Manager",
+      });
+      assert.equal(mgrApproveAttempt.ok, false);
+      if (!mgrApproveAttempt.ok) {
+        assert.equal(mgrApproveAttempt.code, "FORBIDDEN");
+      }
+
+      // Authorized Approver approves
+      const appApproveRes = await appRepo.approveTransfer({
+        transferId,
+        expectedVersion: 1,
+        actorName: "Integration Approver",
+      });
+      assert.equal(appApproveRes.ok, true);
+
+      // Manager reserves FEFO stock
+      const reserveRes = await mgrRepo.reserveTransfer({
+        transferId,
+        expectedVersion: 2,
+        actorName: "Integration Manager",
+      });
+      assert.equal(reserveRes.ok, true);
+
+      // Duplicate reservation attempt with stale version must fail
+      const dupReserve = await mgrRepo.reserveTransfer({
+        transferId,
+        expectedVersion: 2,
+        actorName: "Integration Manager",
+      });
+      assert.equal(dupReserve.ok, false);
+
+      // Manager dispatches -> total network stock conserved (donor -10, in_transit +10)
+      const dispatchRes = await mgrRepo.dispatchTransfer({
+        transferId,
+        expectedVersion: 3,
+        actorName: "Integration Manager",
+      });
+      assert.equal(dispatchRes.ok, true);
+
+      // Manager confirms receipt -> recipient +10, in_transit 0
+      const receiptRes = await mgrRepo.confirmTransferReceipt({
+        transferId,
+        expectedVersion: 4,
+        actorName: "Integration Manager",
+      });
+      assert.equal(receiptRes.ok, true);
+
+      // Duplicate receipt attempt must fail
+      const dupReceipt = await mgrRepo.confirmTransferReceipt({
+        transferId,
+        expectedVersion: 4,
+        actorName: "Integration Manager",
+      });
+      assert.equal(dupReceipt.ok, false);
+
+      // Reconcile closes lifecycle cleanly
+      const reconcileRes = await mgrRepo.reconcileTransfer({
+        transferId,
+        expectedVersion: 5,
+        actorName: "Integration Manager",
+      });
+      assert.equal(reconcileRes.ok, true);
+
+      const finalSnap = await mgrRepo.loadWorkspaceSnapshot();
+      assert.equal(finalSnap.ok, true);
+      if (finalSnap.ok) {
+        const isoTotalPhysical = finalSnap.data.networkState.batches
+          .filter((b) => b.medicineId === isoMedId && b.status === "usable")
+          .reduce((sum, b) => sum + b.quantity, 0);
+        assert.equal(isoTotalPhysical, 52); // 40 initial + 12 received conserved across transfer
+      }
     });
   }
 );

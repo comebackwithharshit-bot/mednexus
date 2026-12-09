@@ -19,10 +19,11 @@ interface AddMedicineDrawerProps {
   readonly open: boolean;
   readonly facilities: readonly HospitalFacility[];
   readonly defaultFacilityId: FacilityId;
+  readonly isConnectedMode?: boolean;
   readonly onClose: () => void;
   readonly onSubmit: (
     payload: Omit<AddMedicineInput, "state" | "actor">
-  ) => string | null;
+  ) => Promise<string | null> | string | null;
 }
 
 export function AddMedicineDrawer(props: AddMedicineDrawerProps) {
@@ -32,6 +33,7 @@ export function AddMedicineDrawer(props: AddMedicineDrawerProps) {
       key={props.defaultFacilityId}
       facilities={props.facilities}
       defaultFacilityId={props.defaultFacilityId}
+      isConnectedMode={props.isConnectedMode}
       onClose={props.onClose}
       onSubmit={props.onSubmit}
     />
@@ -41,6 +43,7 @@ export function AddMedicineDrawer(props: AddMedicineDrawerProps) {
 function AddMedicineDrawerInner({
   facilities,
   defaultFacilityId,
+  isConnectedMode = false,
   onClose,
   onSubmit,
 }: Omit<AddMedicineDrawerProps, "open">) {
@@ -57,43 +60,55 @@ function AddMedicineDrawerInner({
   const [initialQuantity, setInitialQuantity] = useState("25");
   const [lotNumber, setLotNumber] = useState("");
   const [expiryDateIso, setExpiryDateIso] = useState("2027-06-30");
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !submitting) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [submitting, onClose]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const err = onSubmit({
-      name,
-      skuCode,
-      strength,
-      formulation,
-      unit,
-      category,
-      storageRequirement,
-      facilityId,
-      safetyStockUnits: Number.parseInt(safetyStockUnits, 10),
-      initialQuantity: Number.parseInt(initialQuantity || "0", 10),
-      lotNumber,
-      expiryDateIso,
-    });
-    if (err) {
-      setError(err);
-      return;
-    }
-    setName("");
-    setSkuCode("");
-    setStrength("");
-    setFormulation("");
-    setLotNumber("");
+    if (submitting) return;
     setError(null);
-    onClose();
+    setSubmitting(true);
+    try {
+      const err = await onSubmit({
+        name,
+        skuCode,
+        strength,
+        formulation,
+        unit,
+        category,
+        storageRequirement,
+        facilityId,
+        safetyStockUnits: Number.parseInt(safetyStockUnits, 10),
+        initialQuantity: Number.parseInt(initialQuantity || "0", 10),
+        lotNumber,
+        expiryDateIso,
+      });
+      if (err) {
+        setError(err);
+        return;
+      }
+      setName("");
+      setSkuCode("");
+      setStrength("");
+      setFormulation("");
+      setLotNumber("");
+      setError(null);
+      onClose();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to save medicine record."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -370,22 +385,27 @@ function AddMedicineDrawerInner({
         </div>
 
         <p className="text-[12px] text-[var(--mnx-text-muted)]">
-          Newly added medicines show &ldquo;Insufficient consumption history&rdquo; until real usage records are logged. Saved to local demonstration state.
+          Newly added medicines show &ldquo;Insufficient consumption history&rdquo; until usage records are logged.{" "}
+          {isConnectedMode
+            ? "Committed atomically via rpc_create_medicine to PostgreSQL."
+            : "Saved to local guest demonstration state."}
         </p>
 
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--mnx-border)]">
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
-            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13.5px] font-medium text-[var(--mnx-text-primary)]"
+            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13.5px] font-medium text-[var(--mnx-text-primary)] disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium"
+            disabled={submitting}
+            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium disabled:opacity-50"
           >
-            Save Medicine
+            {submitting ? "Saving Medicine..." : "Save Medicine"}
           </button>
         </div>
       </form>
@@ -399,10 +419,11 @@ interface ReceiveStockDrawerProps {
   readonly medicines: readonly MedicineDefinition[];
   readonly defaultFacilityId: FacilityId;
   readonly defaultMedicineId: MedicineId;
+  readonly isConnectedMode?: boolean;
   readonly onClose: () => void;
   readonly onSubmit: (
     payload: Omit<ReceiveStockInput, "state" | "actor">
-  ) => string | null;
+  ) => Promise<string | null> | string | null;
 }
 
 export function ReceiveStockDrawer(props: ReceiveStockDrawerProps) {
@@ -414,6 +435,7 @@ export function ReceiveStockDrawer(props: ReceiveStockDrawerProps) {
       medicines={props.medicines}
       defaultFacilityId={props.defaultFacilityId}
       defaultMedicineId={props.defaultMedicineId}
+      isConnectedMode={props.isConnectedMode}
       onClose={props.onClose}
       onSubmit={props.onSubmit}
     />
@@ -425,6 +447,7 @@ function ReceiveStockDrawerInner({
   medicines,
   defaultFacilityId,
   defaultMedicineId,
+  isConnectedMode = false,
   onClose,
   onSubmit,
 }: Omit<ReceiveStockDrawerProps, "open">) {
@@ -434,34 +457,46 @@ function ReceiveStockDrawerInner({
   const [quantity, setQuantity] = useState("20");
   const [expiryDateIso, setExpiryDateIso] = useState("2027-08-15");
   const [supplierReference, setSupplierReference] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !submitting) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [submitting, onClose]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const err = onSubmit({
-      medicineId,
-      facilityId,
-      lotNumber,
-      quantity: Number.parseInt(quantity, 10),
-      expiryDateIso,
-      supplierReference,
-    });
-    if (err) {
-      setError(err);
-      return;
-    }
-    setLotNumber("");
-    setSupplierReference("");
+    if (submitting) return;
     setError(null);
-    onClose();
+    setSubmitting(true);
+    try {
+      const err = await onSubmit({
+        medicineId,
+        facilityId,
+        lotNumber,
+        quantity: Number.parseInt(quantity, 10),
+        expiryDateIso,
+        supplierReference,
+      });
+      if (err) {
+        setError(err);
+        return;
+      }
+      setLotNumber("");
+      setSupplierReference("");
+      setError(null);
+      onClose();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to record stock receipt."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -627,19 +662,27 @@ function ReceiveStockDrawerInner({
           </div>
         </div>
 
+        {isConnectedMode && (
+          <p className="text-[12px] text-[var(--mnx-text-muted)]">
+            Committed atomically via rpc_receive_stock with append-only inventory movement logging.
+          </p>
+        )}
+
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--mnx-border)]">
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
-            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13.5px] font-medium text-[var(--mnx-text-primary)]"
+            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13.5px] font-medium text-[var(--mnx-text-primary)] disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium"
+            disabled={submitting}
+            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium disabled:opacity-50"
           >
-            Record Receipt
+            {submitting ? "Recording..." : "Record Receipt"}
           </button>
         </div>
       </form>

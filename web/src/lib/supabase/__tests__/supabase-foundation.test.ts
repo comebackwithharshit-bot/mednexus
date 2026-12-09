@@ -5,12 +5,22 @@ import {
   createInitialSimulationState,
   FIXED_SIMULATION_CLOCK_ISO,
 } from "../../../data/simulated-network";
+import { deriveOperationalNotifications } from "../../../domain/notifications";
+import { analyzeMedicineExpiry } from "../../../domain/expiry";
 import { assessStockoutRisk } from "../../../domain/stockout";
 import { evaluateRedistributionOptions } from "../../../domain/redistribution";
+import {
+  getPrimaryFacilityForSession,
+  GUEST_SESSION_CONTEXT,
+  hasActiveMembership,
+  hasFacilityRoleInSession,
+} from "../auth";
 import { validateSupabaseEnv, readSupabaseEnv } from "../env";
 import {
   mapConsumptionRowsToDomain,
   mapDatabaseSnapshotToNetworkState,
+  mapNotificationRowToDerived,
+  mapOperationalEventRowToCalendar,
   type DatabaseNetworkSnapshot,
 } from "../mappers";
 import { checkSupabaseConnectivity } from "../connectivity";
@@ -381,5 +391,145 @@ describe("Connectivity Probe Classification & Repository Error Propagation", () 
       assert.equal(loaded.data.medicines.length, 11);
       assert.equal(loaded.data.batches.length, 23);
     }
+  });
+});
+
+describe("Authenticated Session Role Helpers & Persisted Alerts/Calendar Mappers", () => {
+  it("treats guest and zero-membership users as unauthorized for facility mutations", () => {
+    const baseline = createInitialSimulationState();
+    assert.equal(hasActiveMembership(GUEST_SESSION_CONTEXT), false);
+    assert.equal(
+      hasFacilityRoleInSession(GUEST_SESSION_CONTEXT, "hosp-a-vashi", [
+        "inventory_manager",
+      ]),
+      false
+    );
+
+    const noMembershipSession = {
+      authenticated: true as const,
+      userId: "user-000",
+      email: "new.staff@hospital.org",
+      displayName: "New Staff",
+      accountStatus: "active" as const,
+      memberships: [],
+    };
+    assert.equal(hasActiveMembership(noMembershipSession), false);
+    assert.equal(
+      hasFacilityRoleInSession(noMembershipSession, "hosp-a-vashi", [
+        "viewer",
+      ]),
+      false
+    );
+
+    const vashiManager = {
+      authenticated: true as const,
+      userId: "user-vashi",
+      email: "mgr.vashi@hospital.org",
+      displayName: "Dr. Vashi",
+      accountStatus: "active" as const,
+      memberships: [
+        {
+          facilityId: "hosp-b-nerul",
+          role: "inventory_manager" as const,
+          status: "active" as const,
+        },
+      ],
+    };
+    assert.equal(hasActiveMembership(vashiManager), true);
+    assert.equal(
+      hasFacilityRoleInSession(vashiManager, "hosp-b-nerul", [
+        "inventory_manager",
+      ]),
+      true
+    );
+    assert.equal(
+      hasFacilityRoleInSession(vashiManager, "hosp-b-nerul", ["approver"]),
+      false
+    );
+    assert.equal(
+      hasFacilityRoleInSession(vashiManager, "hosp-a-vashi", [
+        "inventory_manager",
+      ]),
+      false
+    );
+    assert.equal(
+      getPrimaryFacilityForSession(vashiManager, baseline.facilities),
+      "hosp-b-nerul"
+    );
+  });
+
+  it("maps persisted database notifications and operational calendar rows deterministically", () => {
+    const baseline = createInitialSimulationState();
+    const mappedNotif = mapNotificationRowToDerived(
+      {
+        id: "notif-sig-medx-vashi",
+        dedupe_key: "critical_shortage:hosp-a-vashi:med-x",
+        facility_id: "hosp-a-vashi",
+        medicine_id: "med-x",
+        severity: "critical",
+        category: "critical_shortage",
+        title: "Immediate Medicine X shortage",
+        message: "10 usable units vs 50 required",
+        recommended_action: "Review transfer",
+        related_entity_type: "transfer",
+        related_entity_id: "tr-sig-0300",
+        resolved_at: null,
+        created_at: "2026-12-08T03:00:00+05:30",
+      },
+      baseline.facilities,
+      baseline.medicines
+    );
+    assert.equal(mappedNotif.targetWorkspace, "emergency-centre");
+    assert.equal(mappedNotif.facilityName, "Hospital A — Vashi");
+
+    const mappedEvent = mapOperationalEventRowToCalendar(
+      {
+        id: "ev-seed-1",
+        facility_id: "hosp-a-vashi",
+        medicine_id: "med-enoxaparin",
+        event_type: "scheduled_delivery",
+        severity: "info",
+        title: "Confirmed shipment arrival",
+        reason: "Morning receiving window",
+        recommended_action: "Receive batch",
+        scheduled_date: "2026-12-09",
+        scheduled_time_label: "10:00 AM",
+      },
+      baseline.facilities,
+      baseline.medicines
+    );
+    assert.equal(mappedEvent.dateKey, "2026-12-09");
+    assert.equal(mappedEvent.targetWorkspace, "procurement");
+  });
+
+  it("emits valid Medicine Inventory targetSubTab links and detects baseline expiring-soon records", () => {
+    const baseline = createInitialSimulationState();
+    const notifications = deriveOperationalNotifications({
+      state: baseline,
+      sosActive: false,
+      activeFacilityId: "hosp-a-vashi",
+      activeMedicineId: "med-x",
+    });
+
+    const expiryNotifs = notifications.filter(
+      (n) => n.targetWorkspace === "medicine-inventory"
+    );
+    assert.ok(expiryNotifs.length > 0);
+    for (const notif of expiryNotifs) {
+      assert.ok(
+        notif.targetSubTab === "expiring-soon" ||
+          notif.targetSubTab === "all-medicines" ||
+          notif.targetSubTab === "batch-records"
+      );
+    }
+
+    const belapurCefExpiry = analyzeMedicineExpiry({
+      facilityId: "hosp-d-belapur",
+      medicine: baseline.medicines.find((m) => m.id === "med-ceftriaxone")!,
+      batches: baseline.batches,
+      averageDailyConsumption: 2.3,
+      evaluatedAtIso: baseline.simulationClockIso,
+    });
+    assert.equal(belapurCefExpiry.nearExpiryUnreservedUnits, 90);
   });
 });

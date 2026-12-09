@@ -38,7 +38,7 @@ export async function createServerSupabaseClient(): Promise<SupabaseClient> {
 export async function updateSupabaseSession(
   request: NextRequest
 ): Promise<{ response: NextResponse; userId: string | null }> {
-  const response = NextResponse.next({ request });
+  let response = NextResponse.next({ request });
   const env = validateSupabaseEnv();
 
   if (!env.ok) {
@@ -57,6 +57,7 @@ export async function updateSupabaseSession(
           for (const { name, value } of cookiesToSet) {
             request.cookies.set(name, value);
           }
+          response = NextResponse.next({ request });
           for (const { name, value, options } of cookiesToSet) {
             response.cookies.set(name, value, options);
           }

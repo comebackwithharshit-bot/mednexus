@@ -51,6 +51,11 @@ interface GlobalCommandBarProps {
   readonly onToggleTheme: () => void;
   readonly onOpenAccountModal: () => void;
   readonly onResetDemo: () => void;
+  readonly accountLabel: string;
+  readonly accountSubtitle: string;
+  readonly isConnectedMode: boolean;
+  readonly onRefreshDatabase?: () => void;
+  readonly refreshing?: boolean;
 }
 
 export function GlobalCommandBar({
@@ -73,6 +78,11 @@ export function GlobalCommandBar({
   onToggleTheme,
   onOpenAccountModal,
   onResetDemo,
+  accountLabel,
+  accountSubtitle,
+  isConnectedMode,
+  onRefreshDatabase,
+  refreshing = false,
 }: GlobalCommandBarProps) {
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -553,7 +563,7 @@ export function GlobalCommandBar({
           >
             <UserIcon className="w-4 h-4 text-[var(--mnx-text-secondary)]" />
             <span className="hidden xl:inline text-[13px] font-medium whitespace-nowrap">
-              Dr. R. Kulkarni
+              {accountLabel}
             </span>
           </button>
 
@@ -565,10 +575,10 @@ export function GlobalCommandBar({
             >
               <div className="pb-2.5 border-b border-[var(--mnx-border)]">
                 <div className="text-[14px] font-semibold text-[var(--mnx-text-primary)]">
-                  Dr. R. Kulkarni
+                  {accountLabel}
                 </div>
                 <div className="text-[12.5px] text-[var(--mnx-text-secondary)]">
-                  Pharmacy Lead · Demo workspace
+                  {accountSubtitle}
                 </div>
               </div>
 
@@ -593,22 +603,40 @@ export function GlobalCommandBar({
                 }}
                 className="w-full h-9 rounded-md border border-[var(--mnx-border)] bg-[var(--mnx-surface-secondary)] hover:bg-[var(--mnx-surface-hover)] text-[13px] font-medium text-[var(--mnx-text-primary)]"
               >
-                Manager Sign-In &amp; Roles
+                {isConnectedMode
+                  ? "Account, Roles & Workspace"
+                  : "Sign In & Workspace Access"}
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  onResetDemo();
-                  setProfileOpen(false);
-                }}
-                className="w-full h-9 rounded-md border border-[var(--mnx-border)] bg-[var(--mnx-surface)] hover:bg-[var(--mnx-surface-secondary)] text-[12.5px] font-medium text-[var(--mnx-text-secondary)]"
-              >
-                Restore Initial Demo Data
-              </button>
+              {isConnectedMode ? (
+                <button
+                  type="button"
+                  disabled={refreshing}
+                  onClick={() => {
+                    onRefreshDatabase?.();
+                    setProfileOpen(false);
+                  }}
+                  className="w-full h-9 rounded-md border border-[var(--mnx-border)] bg-[var(--mnx-surface)] hover:bg-[var(--mnx-surface-secondary)] text-[12.5px] font-medium text-[var(--mnx-text-secondary)] disabled:opacity-50"
+                >
+                  {refreshing ? "Refreshing..." : "Refresh Database State"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetDemo();
+                    setProfileOpen(false);
+                  }}
+                  className="w-full h-9 rounded-md border border-[var(--mnx-border)] bg-[var(--mnx-surface)] hover:bg-[var(--mnx-surface-secondary)] text-[12.5px] font-medium text-[var(--mnx-text-secondary)]"
+                >
+                  Restore Initial Demo Data
+                </button>
+              )}
 
               <p className="text-[11.5px] text-[var(--mnx-text-muted)] pt-1 border-t border-[var(--mnx-border)]">
-                Demonstration data only. Local browser state; not connected to real hospital systems.
+                {isConnectedMode
+                  ? "Connected to Supabase PostgreSQL (RLS enforced). All facility inventory remains demonstration supply-chain data."
+                  : "Demonstration data only. Local browser state; not connected to real hospital systems."}
               </p>
             </div>
           )}

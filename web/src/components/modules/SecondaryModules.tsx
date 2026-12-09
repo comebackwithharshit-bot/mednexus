@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import type { OperationalCalendarEvent } from "@/domain/calendar";
 import { analyzeMedicineExpiry } from "@/domain/expiry";
 import { buildMedicinePassportRecord } from "@/domain/passport";
 import { calculateProcurementRecommendation } from "@/domain/procurement";
@@ -65,6 +66,45 @@ interface SecondaryWorkspaceProps {
     facilityId?: string,
     medicineId?: string
   ) => void;
+  readonly extraCalendarEvents?: readonly OperationalCalendarEvent[];
+  readonly transferBusy?: boolean;
+  readonly workflowError?: string | null;
+}
+
+const VALID_SUB_TABS: Readonly<Record<SecondaryWorkspaceProps["module"], readonly string[]>> = {
+  "hospital-network": ["map", "facilities", "availability"],
+  "medicine-inventory": [
+    "all-medicines",
+    "low-stock",
+    "expiring-soon",
+    "passports",
+    "batch-records",
+  ],
+  "predictive-intelligence": [
+    "forecasts",
+    "expiry-intelligence",
+    "recommendations",
+  ],
+  transfers: ["requests", "awaiting-approval", "in-transit", "completed"],
+  procurement: ["recommendations", "incoming-supplies"],
+  "risk-calendar": ["upcoming-risks"],
+};
+
+const SUB_TAB_ALIASES: Readonly<Record<string, string>> = {
+  "stock-levels": "all-medicines",
+  "batch-expiry": "expiring-soon",
+  "expiry-watch": "expiring-soon",
+};
+
+function normalizeSubTab(
+  module: SecondaryWorkspaceProps["module"],
+  rawSubTab: string | null | undefined,
+  defaultTab: string
+): string {
+  if (!rawSubTab) return defaultTab;
+  const normalized = SUB_TAB_ALIASES[rawSubTab] ?? rawSubTab;
+  const allowed = VALID_SUB_TABS[module];
+  return allowed.includes(normalized) ? normalized : defaultTab;
 }
 
 function SubTabBar({
@@ -135,6 +175,9 @@ export function SecondaryWorkspace({
   onReconcileTransfer,
   onCancelTransfer,
   onNavigateWorkspace,
+  extraCalendarEvents = [],
+  transferBusy = false,
+  workflowError = null,
 }: SecondaryWorkspaceProps) {
   const [subTabByModule, setSubTabByModule] = useState<Record<string, string>>(
     {}
@@ -166,8 +209,9 @@ export function SecondaryWorkspace({
               ? "recommendations"
               : "upcoming-risks";
 
-  const subTabKey = `${module}::${initialSubTab ?? ""}`;
-  const activeTab = subTabByModule[subTabKey] ?? initialSubTab ?? defaultTab;
+  const resolvedInitialTab = normalizeSubTab(module, initialSubTab, defaultTab);
+  const subTabKey = `${module}::${resolvedInitialTab}`;
+  const activeTab = subTabByModule[subTabKey] ?? resolvedInitialTab;
   const setActiveTab = (tabId: string) =>
     setSubTabByModule((prev) => ({ ...prev, [subTabKey]: tabId }));
 
@@ -795,25 +839,48 @@ export function SecondaryWorkspace({
           activeTab === "expiring-soon") && (
           <div className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-x-auto">
             {filteredRows.length === 0 ? (
-              <div className="p-8 text-center space-y-2">
+              <div className="p-8 text-center space-y-2.5">
                 <div className="text-[14.5px] font-semibold text-[var(--mnx-text-primary)]">
-                  No matching medicine records
+                  {activeTab === "expiring-soon"
+                    ? "No expiring or expired batches match the current filters"
+                    : activeTab === "low-stock"
+                      ? "No low-stock medicine alerts match the current filters"
+                      : "No matching medicine records"}
                 </div>
                 <p className="text-[13px] text-[var(--mnx-text-secondary)]">
-                  Adjust your search or filters, or add a new medicine record.
+                  {activeTab === "expiring-soon"
+                    ? "Clear facility/search filters or switch to All Medicines to inspect the full formulary."
+                    : "Adjust your search or filters, or add a new medicine record."}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchTerm("");
-                    setFacilityFilter("all");
-                    setStockStatusFilter("all");
-                    setExpiryFilter("all");
-                  }}
-                  className="text-[13px] font-medium text-[var(--mnx-accent)] hover:underline"
-                >
-                  Clear filters
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchTerm("");
+                      setFacilityFilter("all");
+                      setStockStatusFilter("all");
+                      setExpiryFilter("all");
+                    }}
+                    className="text-[13px] font-medium text-[var(--mnx-accent)] hover:underline"
+                  >
+                    Clear filters
+                  </button>
+                  {activeTab !== "all-medicines" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchTerm("");
+                        setFacilityFilter("all");
+                        setStockStatusFilter("all");
+                        setExpiryFilter("all");
+                        setActiveTab("all-medicines");
+                      }}
+                      className="text-[13px] font-medium text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] hover:underline"
+                    >
+                      View All Medicines
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               <table className="w-full text-left text-[13.5px]">
@@ -991,6 +1058,26 @@ export function SecondaryWorkspace({
 
         {activeTab === "batch-records" && (
           <div className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-x-auto">
+            {filteredBatches.length === 0 ? (
+              <div className="p-8 text-center space-y-2">
+                <div className="text-[14.5px] font-semibold text-[var(--mnx-text-primary)]">
+                  No matching batch records
+                </div>
+                <p className="text-[13px] text-[var(--mnx-text-secondary)]">
+                  Clear your search or facility filter to inspect all lot records.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchTerm("");
+                    setFacilityFilter("all");
+                  }}
+                  className="text-[13px] font-medium text-[var(--mnx-accent)] hover:underline"
+                >
+                  Clear filters
+                </button>
+              </div>
+            ) : (
             <table className="w-full text-left text-[13.5px]">
               <thead className="bg-[var(--mnx-surface-secondary)] text-[var(--mnx-text-secondary)] border-b border-[var(--mnx-border)]">
                 <tr>
@@ -1054,6 +1141,7 @@ export function SecondaryWorkspace({
                 })}
               </tbody>
             </table>
+            )}
           </div>
         )}
       </div>
@@ -1420,6 +1508,15 @@ export function SecondaryWorkspace({
           ]}
         />
 
+        {workflowError && (
+          <div
+            role="alert"
+            className="p-3 rounded-md bg-[var(--mnx-critical-soft)] border border-[var(--mnx-critical-border)] text-[13px] text-[var(--mnx-critical-text)]"
+          >
+            {workflowError}
+          </div>
+        )}
+
         <div className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-x-auto">
           {filteredTransfers.length === 0 ? (
             <div className="p-8 text-center text-[14px] text-[var(--mnx-text-secondary)]">
@@ -1474,8 +1571,9 @@ export function SecondaryWorkspace({
                           {t.status === "PROPOSED" && (
                             <button
                               type="button"
+                              disabled={transferBusy}
                               onClick={() => onOpenApprovalConfirm(t.id)}
-                              className="px-2.5 py-1 rounded bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)] text-[12px] font-medium"
+                              className="px-2.5 py-1 rounded bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)] text-[12px] font-medium disabled:opacity-45"
                             >
                               Review and Approve
                             </button>
@@ -1483,8 +1581,9 @@ export function SecondaryWorkspace({
                           {t.status === "APPROVED" && (
                             <button
                               type="button"
+                              disabled={transferBusy}
                               onClick={() => onReserveTransfer(t.id)}
-                              className="px-2.5 py-1 rounded bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)] text-[12px] font-medium"
+                              className="px-2.5 py-1 rounded bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)] text-[12px] font-medium disabled:opacity-45"
                             >
                               Reserve Stock
                             </button>
@@ -1492,8 +1591,9 @@ export function SecondaryWorkspace({
                           {t.status === "RESERVED" && (
                             <button
                               type="button"
+                              disabled={transferBusy}
                               onClick={() => onDispatchTransfer(t.id)}
-                              className="px-2.5 py-1 rounded bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)] text-[12px] font-medium"
+                              className="px-2.5 py-1 rounded bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)] text-[12px] font-medium disabled:opacity-45"
                             >
                               Dispatch
                             </button>
@@ -1501,8 +1601,9 @@ export function SecondaryWorkspace({
                           {t.status === "DISPATCHED" && (
                             <button
                               type="button"
+                              disabled={transferBusy}
                               onClick={() => onConfirmReceipt(t.id)}
-                              className="px-2.5 py-1 rounded bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)] text-[12px] font-medium"
+                              className="px-2.5 py-1 rounded bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)] text-[12px] font-medium disabled:opacity-45"
                             >
                               Confirm Receipt
                             </button>
@@ -1510,8 +1611,9 @@ export function SecondaryWorkspace({
                           {t.status === "RECEIVED" && (
                             <button
                               type="button"
+                              disabled={transferBusy}
                               onClick={() => onReconcileTransfer(t.id)}
-                              className="px-2.5 py-1 rounded bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)] text-[12px] font-medium"
+                              className="px-2.5 py-1 rounded bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)] text-[12px] font-medium disabled:opacity-45"
                             >
                               Reconcile
                             </button>
@@ -1521,13 +1623,14 @@ export function SecondaryWorkspace({
                             t.status === "RESERVED") && (
                             <button
                               type="button"
+                              disabled={transferBusy}
                               onClick={() =>
                                 onCancelTransfer(
                                   t.id,
                                   "Cancelled from Transfers workspace"
                                 )
                               }
-                              className="px-2.5 py-1 rounded bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-secondary)] text-[12px]"
+                              className="px-2.5 py-1 rounded bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-secondary)] text-[12px] disabled:opacity-45"
                             >
                               Cancel
                             </button>
@@ -1719,6 +1822,7 @@ export function SecondaryWorkspace({
   return (
     <RiskCalendarView
       state={state}
+      extraEvents={extraCalendarEvents}
       onNavigateWorkspace={onNavigateWorkspace}
     />
   );

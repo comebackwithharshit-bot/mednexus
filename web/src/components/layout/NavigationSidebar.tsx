@@ -29,6 +29,9 @@ interface NavigationSidebarProps {
   readonly theme: ThemeAppearance;
   readonly onToggleTheme: () => void;
   readonly items: readonly NavItemConfig[];
+  readonly accountLabel: string;
+  readonly accountSubtitle: string;
+  readonly workspaceDisclosure: string;
 }
 
 const GROUP_ORDER: readonly NavItemConfig["group"][] = [
@@ -49,6 +52,9 @@ export function NavigationSidebar({
   theme,
   onToggleTheme,
   items,
+  accountLabel,
+  accountSubtitle,
+  workspaceDisclosure,
 }: NavigationSidebarProps) {
   useEffect(() => {
     if (!mobileOpen) return;
@@ -232,10 +238,10 @@ export function NavigationSidebar({
                   className="text-left min-w-0 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] rounded"
                 >
                   <div className="text-[13px] font-medium text-[var(--mnx-text-primary)] truncate">
-                    Dr. R. Kulkarni
+                    {accountLabel}
                   </div>
                   <div className="text-[11.5px] text-[var(--mnx-text-muted)] truncate">
-                    Pharmacy Lead · Account
+                    {accountSubtitle}
                   </div>
                 </button>
                 <button
@@ -247,7 +253,7 @@ export function NavigationSidebar({
                 </button>
               </div>
               <p className="text-[11px] text-[var(--mnx-text-muted)] leading-snug">
-                Demo workspace · Demonstration data only.
+                {workspaceDisclosure}
               </p>
             </div>
           )}

@@ -4,6 +4,8 @@
  * and pure MEDNEXUS domain interfaces in `web/src/domain/types.ts`.
  */
 
+import type { OperationalCalendarEvent } from "../../domain/calendar";
+import type { DerivedNotification } from "../../domain/notifications";
 import type {
   AuditAction,
   AuditEvent,
@@ -523,6 +525,118 @@ export function mapAuditEventRowToDomain(
     units: row.units,
     note: row.note,
     isSimulated: true,
+  };
+}
+
+export interface NotificationReadRow {
+  readonly notification_id: string;
+  readonly user_id: string;
+  readonly read_at: string;
+}
+
+export interface PersistedNotificationItem extends DerivedNotification {
+  readonly dedupeKey: string;
+  readonly isPersisted: true;
+}
+
+export function mapNotificationRowToDerived(
+  row: NotificationRow,
+  facilities: readonly HospitalFacility[],
+  medicines: readonly MedicineDefinition[]
+): PersistedNotificationItem {
+  const facility = row.facility_id
+    ? facilities.find((f) => f.id === row.facility_id)
+    : undefined;
+  const medicine = row.medicine_id
+    ? medicines.find((m) => m.id === row.medicine_id)
+    : undefined;
+
+  let targetWorkspace: DerivedNotification["targetWorkspace"] = "overview";
+  let targetSubTab: string | undefined;
+  switch (row.category) {
+    case "critical_shortage":
+      targetWorkspace = "emergency-centre";
+      break;
+    case "upcoming_shortage":
+      targetWorkspace = "predictive-intelligence";
+      break;
+    case "expiring_batch":
+      targetWorkspace = "medicine-inventory";
+      targetSubTab = "expiring-soon";
+      break;
+    case "eligible_surplus":
+      targetWorkspace = "hospital-network";
+      break;
+    case "transfer_update":
+      targetWorkspace = "transfers";
+      break;
+    case "supply_delay":
+    case "procurement_recommendation":
+      targetWorkspace = "procurement";
+      break;
+  }
+
+  return {
+    id: row.id,
+    dedupeKey: row.dedupe_key,
+    isPersisted: true,
+    category: row.category,
+    severity: row.severity,
+    ...(row.facility_id ? { facilityId: row.facility_id } : {}),
+    facilityName: facility?.name ?? "Regional Network",
+    ...(row.medicine_id ? { medicineId: row.medicine_id } : {}),
+    ...(medicine ? { medicineName: medicine.name } : {}),
+    title: row.title,
+    detail: row.message,
+    recommendedAction: row.recommended_action ?? "Review in workspace",
+    timestampLabel: row.created_at.slice(0, 16).replace("T", " "),
+    targetWorkspace,
+    ...(targetSubTab ? { targetSubTab } : {}),
+  };
+}
+
+export function mapOperationalEventRowToCalendar(
+  row: OperationalEventRow,
+  facilities: readonly HospitalFacility[],
+  medicines: readonly MedicineDefinition[]
+): OperationalCalendarEvent {
+  const facility = facilities.find((f) => f.id === row.facility_id);
+  const medicine = row.medicine_id
+    ? medicines.find((m) => m.id === row.medicine_id)
+    : undefined;
+
+  let targetWorkspace: OperationalCalendarEvent["targetWorkspace"] =
+    "medicine-inventory";
+  switch (row.event_type) {
+    case "scheduled_delivery":
+      targetWorkspace = "procurement";
+      break;
+    case "procurement_review":
+      targetWorkspace = "procurement";
+      break;
+    case "transfer_milestone":
+      targetWorkspace = "transfers";
+      break;
+    case "demand_event":
+      targetWorkspace = "emergency-centre";
+      break;
+  }
+
+  return {
+    id: row.id,
+    dateKey: row.scheduled_date.slice(0, 10),
+    timeLabel: row.scheduled_time_label,
+    type: row.event_type,
+    scheduleKind: "scheduled",
+    severity: row.severity,
+    title: row.title,
+    facilityId: row.facility_id,
+    facilityName: facility?.name ?? row.facility_id,
+    ...(row.medicine_id ? { medicineId: row.medicine_id } : {}),
+    ...(medicine ? { medicineName: medicine.name } : {}),
+    reason: row.reason,
+    recommendedAction: row.recommended_action,
+    targetWorkspace,
   };
 }
 
