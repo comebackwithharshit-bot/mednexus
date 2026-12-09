@@ -5,30 +5,133 @@ type IconProps = SVGProps<SVGSVGElement>;
 export function MednexusMark({ className = "w-7 h-7", ...props }: IconProps) {
   return (
     <svg
-      viewBox="0 0 28 28"
+      viewBox="0 0 32 32"
       fill="none"
       aria-hidden="true"
       className={className}
       {...props}
     >
+      <rect x="1" y="1" width="30" height="30" rx="7" fill="#174E49" />
       <rect
-        x="1"
-        y="1"
-        width="26"
-        height="26"
-        rx="6"
-        fill="var(--mnx-primary)"
+        x="1.5"
+        y="1.5"
+        width="29"
+        height="29"
+        rx="6.5"
+        stroke="#83C5AC"
+        strokeOpacity="0.4"
       />
       <path
-        d="M14 6.5V21.5M6.5 14H21.5"
-        stroke="#FFFFFF"
-        strokeWidth="2"
+        d="M16 7.5V24.5M7.5 16H24.5"
+        stroke="#C6E5D6"
+        strokeWidth="1.6"
         strokeLinecap="round"
-        opacity="0.9"
+        opacity="0.48"
       />
-      <circle cx="14" cy="14" r="3" fill="#FFFFFF" />
-      <circle cx="14" cy="6.5" r="1.75" fill="#ABEFC6" />
-      <circle cx="21.5" cy="14" r="1.75" fill="#FFFFFF" />
+      <path
+        d="M16 7.5L24.5 16L16 24.5L7.5 16L16 7.5Z"
+        stroke="#FFFFFF"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+        opacity="0.85"
+      />
+      <rect x="13" y="13" width="6" height="6" rx="1.5" fill="#FFFFFF" />
+      <circle cx="16" cy="7.5" r="2.1" fill="#C6E5D6" />
+      <circle cx="24.5" cy="16" r="1.9" fill="#FFFFFF" />
+      <circle cx="7.5" cy="16" r="1.9" fill="#FFFFFF" />
+      <circle cx="16" cy="24.5" r="2.1" fill="#C6E5D6" />
+    </svg>
+  );
+}
+
+export function HospitalBuildingIcon({
+  className = "w-4 h-4",
+  ...props
+}: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      aria-hidden="true"
+      className={className}
+      {...props}
+    >
+      <path d="M4 17V4.5A1.5 1.5 0 015.5 3h9A1.5 1.5 0 0116 4.5V17" />
+      <path d="M2.5 17h15" strokeLinecap="round" />
+      <path d="M10 6.2v3.6M8.2 8h3.6" strokeLinecap="round" />
+      <path d="M8.5 17v-3.5h3V17" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function ChevronRightSmallIcon({
+  className = "w-3.5 h-3.5",
+  ...props
+}: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      aria-hidden="true"
+      className={className}
+      {...props}
+    >
+      <path d="M6 3.5L10.5 8 6 12.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function PassportIdentitySeal({
+  className = "w-14 h-14",
+  ...props
+}: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+      {...props}
+    >
+      <circle
+        cx="32"
+        cy="32"
+        r="29"
+        stroke="var(--mnx-accent)"
+        strokeWidth="1.25"
+        strokeDasharray="3 3"
+        opacity="0.45"
+      />
+      <circle
+        cx="32"
+        cy="32"
+        r="23"
+        fill="var(--mnx-surface)"
+        stroke="var(--mnx-primary-border)"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M24 22h16v22a2 2 0 01-2 2H26a2 2 0 01-2-2V22z"
+        stroke="var(--mnx-accent)"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M27 18h10v4H27v-4z"
+        fill="var(--mnx-primary-soft)"
+        stroke="var(--mnx-accent)"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M32 29.5v7M28.5 33h7"
+        stroke="var(--mnx-accent)"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { MedicinePassportRecord } from "@/domain/passport";
 import type {
+  FacilityId,
   HospitalFacility,
   MedicineDefinition,
-  MedicineExpiryReport,
-  StockoutRiskAssessment,
   TransferProposal,
 } from "@/domain/types";
-import { CloseIcon, ShieldCheckIcon, WarningIcon } from "../icons/MedicalIcons";
+import { CloseIcon, MednexusMark, ShieldCheckIcon, WarningIcon } from "../icons/MedicalIcons";
+import { MedicinePassportView } from "../passport/MedicinePassportView";
 
 export function ApprovalConfirmModal({
   open,
@@ -60,7 +61,7 @@ export function ApprovalConfirmModal({
       <div className="w-full max-w-[480px] bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] p-5 space-y-4 overscroll-contain shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-[var(--mnx-text-primary)]">
-            <ShieldCheckIcon className="w-5 h-5 text-[var(--mnx-primary)]" />
+            <ShieldCheckIcon className="w-5 h-5 text-[var(--mnx-accent)]" />
             <h2 id="approval-modal-title" className="text-[17px] font-semibold">
               Authorize Transfer Proposal
             </h2>
@@ -69,7 +70,7 @@ export function ApprovalConfirmModal({
             type="button"
             aria-label="Close authorization dialog"
             onClick={onClose}
-            className="h-8 w-8 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+            className="h-8 w-8 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] inline-flex items-center justify-center"
           >
             <CloseIcon className="w-4 h-4" />
           </button>
@@ -105,7 +106,7 @@ export function ApprovalConfirmModal({
             htmlFor="approver-identity-input"
             className="block text-[13px] font-medium text-[var(--mnx-text-primary)] mb-1"
           >
-            Authorized Approver Name (Simulated Workflow Gate)
+            Authorized Approver Name (Demo Workflow Gate)
           </label>
           <input
             id="approver-identity-input"
@@ -122,7 +123,7 @@ export function ApprovalConfirmModal({
             </p>
           )}
           <p className="mt-1.5 text-[12px] text-[var(--mnx-text-muted)]">
-            Approving records human authorization only. Stock reservation and simulated dispatch remain separate explicit steps.
+            Approving records human authorization only. Stock reservation and dispatch remain explicit subsequent steps.
           </p>
         </div>
 
@@ -130,14 +131,14 @@ export function ApprovalConfirmModal({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-primary)] text-[13.5px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-primary)] text-[13.5px] font-medium"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={handleSubmit}
-            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium"
           >
             Confirm Approval
           </button>
@@ -194,14 +195,14 @@ export function EmergencySosModal({
             >
               {sosActive
                 ? "Clear Emergency SOS Alert"
-                : "Broadcast Simulated Emergency SOS"}
+                : "Broadcast Demo Emergency SOS"}
             </h2>
           </div>
           <button
             type="button"
             aria-label="Close SOS dialog"
             onClick={onClose}
-            className="h-8 w-8 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+            className="h-8 w-8 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] inline-flex items-center justify-center"
           >
             <CloseIcon className="w-4 h-4" />
           </button>
@@ -218,7 +219,7 @@ export function EmergencySosModal({
             </>
           ) : (
             <>
-              Logs a simulated regional SOS alert for{" "}
+              Logs a demonstration regional SOS alert for{" "}
               <span className="text-[var(--mnx-text-primary)] font-medium">
                 {medicineName} ({deficitUnits} {unit}s additional stock needed at{" "}
                 {facilityName})
@@ -232,7 +233,7 @@ export function EmergencySosModal({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-primary)] text-[13.5px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-primary)] text-[13.5px] font-medium"
           >
             Cancel
           </button>
@@ -242,9 +243,9 @@ export function EmergencySosModal({
               onConfirmToggleSos();
               onClose();
             }}
-            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-critical)] hover:bg-[var(--mnx-critical-hover)] text-[#FFFFFF] text-[13.5px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+            className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-danger-bg)] hover:bg-[var(--mnx-danger-hover)] text-[#FFFFFF] text-[13.5px] font-medium"
           >
-            {sosActive ? "Clear SOS Alert" : "Confirm Simulated SOS"}
+            {sosActive ? "Clear SOS Alert" : "Confirm Emergency SOS"}
           </button>
         </div>
       </div>
@@ -254,18 +255,14 @@ export function EmergencySosModal({
 
 export function MedicinePassportDrawer({
   open,
-  facility,
-  medicine,
-  stockout,
-  expiryReport,
+  record,
   onClose,
+  onViewBatchRecords,
 }: {
   readonly open: boolean;
-  readonly facility: HospitalFacility;
-  readonly medicine: MedicineDefinition;
-  readonly stockout: StockoutRiskAssessment;
-  readonly expiryReport: MedicineExpiryReport;
+  readonly record: MedicinePassportRecord | null;
   readonly onClose: () => void;
+  readonly onViewBatchRecords?: () => void;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -276,7 +273,7 @@ export function MedicinePassportDrawer({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || !record) return null;
 
   return (
     <div
@@ -290,161 +287,35 @@ export function MedicinePassportDrawer({
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="relative w-full max-w-[540px] bg-[var(--mnx-surface)] border-l border-[var(--mnx-border)] h-full overflow-y-auto overscroll-contain mnx-scroll p-6 space-y-5 z-10 shadow-sm">
-        <div className="flex items-start justify-between gap-3 border-b border-[var(--mnx-border)] pb-4">
-          <div>
-            <div className="text-[12px] font-medium text-[var(--mnx-text-muted)]">
-              Medicine Passport ·{" "}
-              <span className="font-mono">{medicine.skuCode}</span>
-            </div>
-            <h2
-              id="passport-drawer-title"
-              className="text-[20px] font-semibold text-[var(--mnx-text-primary)] mt-0.5"
-            >
-              {medicine.name}
-            </h2>
-            <p className="text-[13.5px] text-[var(--mnx-text-secondary)]">
-              {facility.name} · {medicine.strength} · {medicine.formulation}
-            </p>
-          </div>
+      <div className="mnx-drawer-in relative w-full max-w-[640px] bg-[var(--mnx-surface)] border-l border-[var(--mnx-border)] h-full overflow-y-auto overscroll-contain mnx-scroll p-6 space-y-5 z-10 shadow-sm">
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--mnx-border)]">
+          <h2
+            id="passport-drawer-title"
+            className="text-[18px] font-semibold text-[var(--mnx-text-primary)]"
+          >
+            Digital Medicine Passport
+          </h2>
           <button
             type="button"
             aria-label="Close Medicine Passport"
             onClick={onClose}
-            className="h-9 w-9 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+            className="h-9 w-9 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] inline-flex items-center justify-center"
           >
             <CloseIcon className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          <div className="p-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)]">
-            <div className="text-[12px] text-[var(--mnx-text-secondary)]">
-              Available stock
-            </div>
-            <div className="text-[20px] font-semibold tabular-nums text-[var(--mnx-text-primary)]">
-              {stockout.usableUnreservedUnits} {medicine.unit}s
-            </div>
-          </div>
-          <div className="p-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)]">
-            <div className="text-[12px] text-[var(--mnx-text-secondary)]">
-              Reserved stock
-            </div>
-            <div className="text-[20px] font-semibold tabular-nums text-[var(--mnx-text-primary)]">
-              {stockout.reservedUnits} {medicine.unit}s
-            </div>
-          </div>
-          <div className="p-3 rounded-md bg-[var(--mnx-critical-soft)] border border-[var(--mnx-critical-border)]">
-            <div className="text-[12px] text-[var(--mnx-text-secondary)]">
-              Excluded batches
-            </div>
-            <div className="text-[20px] font-semibold tabular-nums text-[var(--mnx-critical-text)]">
-              {stockout.expiredExcludedUnits +
-                stockout.quarantinedExcludedUnits}{" "}
-              {medicine.unit}s
-            </div>
-          </div>
-          <div className="p-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)]">
-            <div className="text-[12px] text-[var(--mnx-text-secondary)]">
-              Storage condition
-            </div>
-            <div className="text-[14px] font-semibold text-[var(--mnx-text-primary)] capitalize mt-0.5">
-              {medicine.storageRequirement}
-            </div>
-          </div>
-          <div className="p-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)]">
-            <div className="text-[12px] text-[var(--mnx-text-secondary)]">
-              Avg daily use
-            </div>
-            <div className="text-[14px] font-semibold tabular-nums text-[var(--mnx-text-primary)] mt-0.5">
-              {stockout.averageDailyConsumption} / day
-            </div>
-          </div>
-          <div className="p-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)]">
-            <div className="text-[12px] text-[var(--mnx-text-secondary)]">
-              Min transfer shelf-life
-            </div>
-            <div className="text-[14px] font-semibold tabular-nums text-[var(--mnx-text-primary)] mt-0.5">
-              {medicine.minShelfLifeDaysForTransfer} days
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <h3 className="text-[15px] font-semibold text-[var(--mnx-text-primary)] mb-2">
-            Usable Batches (Earliest Expiry First)
-          </h3>
-          {expiryReport.fefoBatches.length === 0 ? (
-            <p className="text-[13.5px] text-[var(--mnx-text-secondary)] p-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)]">
-              No usable batches currently held at this facility.
-            </p>
-          ) : (
-            <div className="border border-[var(--mnx-border)] rounded-md overflow-hidden">
-              <table className="w-full text-left text-[13px]">
-                <thead className="bg-[var(--mnx-surface-secondary)] text-[var(--mnx-text-secondary)] border-b border-[var(--mnx-border)]">
-                  <tr>
-                    <th className="py-2 px-3 font-medium">Lot</th>
-                    <th className="py-2 px-3 font-medium">Available / Total</th>
-                    <th className="py-2 px-3 font-medium">Days left</th>
-                    <th className="py-2 px-3 font-medium">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--mnx-border)]">
-                  {expiryReport.fefoBatches.map((b) => (
-                    <tr key={b.batchId} className="bg-[var(--mnx-surface)]">
-                      <td className="py-2 px-3 font-mono text-[12px] text-[var(--mnx-text-primary)]">
-                        {b.lotNumber}
-                      </td>
-                      <td className="py-2 px-3 tabular-nums text-[var(--mnx-text-secondary)]">
-                        {b.unreservedQuantity} / {b.totalQuantity}
-                      </td>
-                      <td className="py-2 px-3 tabular-nums text-[var(--mnx-text-primary)]">
-                        {Math.round(b.daysRemaining)}d
-                      </td>
-                      <td className="py-2 px-3 text-[var(--mnx-positive-text)] capitalize">
-                        {b.riskClassification.replace("_", " ")}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        {expiryReport.excludedBatches.length > 0 && (
-          <div>
-            <h3 className="text-[15px] font-semibold text-[var(--mnx-critical-text)] mb-2">
-              Excluded Batches ({expiryReport.excludedBatches.length})
-            </h3>
-            <ul className="space-y-2">
-              {expiryReport.excludedBatches.map((b) => (
-                <li
-                  key={b.batchId}
-                  className="p-3 rounded-md bg-[var(--mnx-critical-soft)] border border-[var(--mnx-critical-border)] text-[13px]"
-                >
-                  <div className="font-mono text-[12px] font-semibold text-[var(--mnx-critical-text)]">
-                    {b.lotNumber} · {b.totalQuantity} {medicine.unit}s ({b.status})
-                  </div>
-                  <div className="text-[var(--mnx-text-secondary)] mt-0.5">
-                    {b.exclusionReason}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <div>
-          <h3 className="text-[14px] font-semibold text-[var(--mnx-text-primary)] mb-1.5">
-            Inventory &amp; Forecasting Assumptions
-          </h3>
-          <ul className="list-disc pl-4 space-y-1 text-[13px] text-[var(--mnx-text-secondary)]">
-            {stockout.assumptions.map((a) => (
-              <li key={a}>{a}</li>
-            ))}
-          </ul>
-        </div>
+        <MedicinePassportView
+          record={record}
+          onViewBatchRecords={
+            onViewBatchRecords
+              ? () => {
+                  onClose();
+                  onViewBatchRecords();
+                }
+              : undefined
+          }
+        />
       </div>
     </div>
   );
@@ -484,17 +355,17 @@ export function FacilityContactsModal({
               id="contacts-modal-title"
               className="text-[17px] font-semibold text-[var(--mnx-text-primary)]"
             >
-              Hospital Pharmacy Contacts (Simulated)
+              Hospital Pharmacy Contacts
             </h2>
             <p className="text-[13px] text-[var(--mnx-text-secondary)]">
-              Fictional duty coordinator directory for simulated supply coordination.
+              Demonstration coordinator directory for regional supply coordination.
             </p>
           </div>
           <button
             type="button"
             aria-label="Close contacts modal"
             onClick={onClose}
-            className="h-8 w-8 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+            className="h-8 w-8 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] inline-flex items-center justify-center"
           >
             <CloseIcon className="w-4 h-4" />
           </button>
@@ -527,6 +398,195 @@ export function FacilityContactsModal({
             </div>
           ))}
         </div>
+      </div>
+    </div>
+  );
+}
+
+interface AccountAuthModalProps {
+  readonly open: boolean;
+  readonly facilities: readonly HospitalFacility[];
+  readonly activeFacilityId: FacilityId;
+  readonly onSelectFacility: (facilityId: FacilityId) => void;
+  readonly onClose: () => void;
+}
+
+export function AccountAuthModal(props: AccountAuthModalProps) {
+  if (!props.open) return null;
+  return (
+    <AccountAuthModalInner
+      key={props.activeFacilityId}
+      facilities={props.facilities}
+      activeFacilityId={props.activeFacilityId}
+      onSelectFacility={props.onSelectFacility}
+      onClose={props.onClose}
+    />
+  );
+}
+
+function AccountAuthModalInner({
+  facilities,
+  activeFacilityId,
+  onSelectFacility,
+  onClose,
+}: Omit<AccountAuthModalProps, "open">) {
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState("Hospital Inventory Manager");
+  const [assignedFacility, setAssignedFacility] =
+    useState<FacilityId>(activeFacilityId);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim() || !email.includes("@")) {
+      setStatusMessage("Enter a valid institutional email address.");
+      return;
+    }
+    onSelectFacility(assignedFacility);
+    setStatusMessage(
+      "Supabase authentication is scheduled for the backend phase. Switched to demonstration session for the selected facility without storing credentials."
+    );
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+      className="fixed inset-0 z-50 bg-[#18232D]/45 flex items-center justify-center p-4"
+    >
+      <div className="w-full max-w-[460px] bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] p-5 space-y-4 overscroll-contain shadow-sm">
+        <div className="flex items-start justify-between gap-2 border-b border-[var(--mnx-border)] pb-3">
+          <div className="flex items-center gap-2.5">
+            <MednexusMark className="w-7 h-7" />
+            <div>
+              <h2
+                id="auth-modal-title"
+                className="text-[17px] font-semibold text-[var(--mnx-text-primary)]"
+              >
+                MEDNEXUS Account &amp; Sign-In
+              </h2>
+              <p className="text-[12px] text-[var(--mnx-text-muted)]">
+                Healthcare Supply Intelligence · Auth Ready UI
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label="Close account modal"
+            onClick={onClose}
+            className="h-8 w-8 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] inline-flex items-center justify-center"
+          >
+            <CloseIcon className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-3 rounded-md bg-[var(--mnx-primary-soft)] border border-[var(--mnx-primary-border)] text-[12.5px] text-[var(--mnx-text-primary)]">
+          <strong>Current Session:</strong> Demo Manager (Dr. R. Kulkarni · Pharmacy Lead). Authenticated facility RBAC via Supabase Auth is pending backend integration.
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div>
+            <label
+              htmlFor="auth-email"
+              className="block text-[13px] font-medium text-[var(--mnx-text-primary)] mb-1"
+            >
+              Hospital manager email
+            </label>
+            <input
+              id="auth-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="manager@hospital.org"
+              className="w-full h-10 px-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[14px] text-[var(--mnx-text-primary)]"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="auth-facility"
+                className="block text-[13px] font-medium text-[var(--mnx-text-primary)] mb-1"
+              >
+                Assigned facility
+              </label>
+              <select
+                id="auth-facility"
+                value={assignedFacility}
+                onChange={(e) => setAssignedFacility(e.target.value)}
+                className="w-full h-10 px-2.5 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13.5px] text-[var(--mnx-text-primary)]"
+              >
+                {facilities.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="auth-role"
+                className="block text-[13px] font-medium text-[var(--mnx-text-primary)] mb-1"
+              >
+                Operational role
+              </label>
+              <select
+                id="auth-role"
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                className="w-full h-10 px-2.5 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13.5px] text-[var(--mnx-text-primary)]"
+              >
+                <option value="Hospital Inventory Manager">
+                  Inventory Manager
+                </option>
+                <option value="Authorized Hospital Approver">
+                  Authorized Approver
+                </option>
+                <option value="Regional Supply Coordinator">
+                  Supply Coordinator
+                </option>
+              </select>
+            </div>
+          </div>
+
+          {statusMessage && (
+            <div
+              role="status"
+              className="p-2.5 rounded-md bg-[var(--mnx-warning-soft)] border border-[var(--mnx-warning-border)] text-[12.5px] text-[var(--mnx-warning-text)]"
+            >
+              {statusMessage}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--mnx-border)]">
+            <button
+              type="button"
+              onClick={() => {
+                onSelectFacility(assignedFacility);
+                onClose();
+              }}
+              className="min-h-[40px] px-3.5 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13px] font-medium text-[var(--mnx-text-primary)]"
+            >
+              Continue Demo Session
+            </button>
+            <button
+              type="submit"
+              className="min-h-[40px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13px] font-medium"
+            >
+              Verify Sign-In Flow
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

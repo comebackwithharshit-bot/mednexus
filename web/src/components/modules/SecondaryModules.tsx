@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { analyzeMedicineExpiry } from "@/domain/expiry";
+import { buildMedicinePassportRecord } from "@/domain/passport";
 import { calculateProcurementRecommendation } from "@/domain/procurement";
 import {
   assessStockoutRisk,
@@ -18,8 +19,10 @@ import type {
   TransferProposal,
 } from "@/domain/types";
 import { getTotalNetworkInventoryForMedicine } from "@/domain/workflow";
+import { RiskCalendarView } from "../calendar/RiskCalendarView";
 import { NetworkMapCanvas } from "../command-centre/NetworkMapCanvas";
-import type { NavModuleId, OperatingMode } from "../types";
+import { MedicinePassportView } from "../passport/MedicinePassportView";
+import type { NavModuleId, OperatingMode, ThemeAppearance } from "../types";
 
 interface SecondaryWorkspaceProps {
   readonly module: Exclude<NavModuleId, "overview" | "emergency-centre">;
@@ -36,11 +39,15 @@ interface SecondaryWorkspaceProps {
   readonly facilityUsableMap: Readonly<Record<FacilityId, number>>;
   readonly operatingMode: OperatingMode;
   readonly onChangeOperatingMode: (mode: OperatingMode) => void;
+  readonly theme: ThemeAppearance;
   readonly onOpenEmergencyCentre: (
     facilityId: FacilityId,
-    medicineId: MedicineId
+    medicineId: MedicineId,
+    donorId?: FacilityId
   ) => void;
   readonly onOpenPassport: (facilityId: FacilityId, medicineId: MedicineId) => void;
+  readonly onOpenAddMedicine: () => void;
+  readonly onOpenReceiveStock: (medicineId?: MedicineId) => void;
   readonly onCreatePreventiveProposal: (
     fromFacilityId: FacilityId,
     toFacilityId: FacilityId,
@@ -53,6 +60,11 @@ interface SecondaryWorkspaceProps {
   readonly onConfirmReceipt: (transferId: string) => void;
   readonly onReconcileTransfer: (transferId: string) => void;
   readonly onCancelTransfer: (transferId: string, reason: string) => void;
+  readonly onNavigateWorkspace: (
+    workspace: NavModuleId,
+    facilityId?: string,
+    medicineId?: string
+  ) => void;
 }
 
 function SubTabBar({
@@ -81,9 +93,9 @@ function SubTabBar({
             type="button"
             aria-selected={isCurrent}
             onClick={() => onChange(tab.id)}
-            className={`px-3.5 py-2.5 text-[13.5px] font-medium border-b-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] ${
+            className={`px-3.5 py-2.5 text-[13.5px] font-medium border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] ${
               isCurrent
-                ? "border-[var(--mnx-primary)] text-[var(--mnx-primary)]"
+                ? "border-[var(--mnx-accent)] text-[var(--mnx-accent)]"
                 : "border-transparent text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)]"
             }`}
           >
@@ -110,8 +122,11 @@ export function SecondaryWorkspace({
   facilityUsableMap,
   operatingMode,
   onChangeOperatingMode,
+  theme,
   onOpenEmergencyCentre,
   onOpenPassport,
+  onOpenAddMedicine,
+  onOpenReceiveStock,
   onCreatePreventiveProposal,
   onOpenApprovalConfirm,
   onReserveTransfer,
@@ -119,11 +134,19 @@ export function SecondaryWorkspace({
   onConfirmReceipt,
   onReconcileTransfer,
   onCancelTransfer,
+  onNavigateWorkspace,
 }: SecondaryWorkspaceProps) {
   const [subTabByModule, setSubTabByModule] = useState<Record<string, string>>(
     {}
   );
   const [searchTerm, setSearchTerm] = useState("");
+  const [facilityFilter, setFacilityFilter] = useState<string>("all");
+  const [stockStatusFilter, setStockStatusFilter] = useState<string>("all");
+  const [expiryFilter, setExpiryFilter] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<"name" | "available" | "expiry">("name");
+  const [directorySearch, setDirectorySearch] = useState("");
+  const [inspectedFacilityDetailId, setInspectedFacilityDetailId] =
+    useState<FacilityId | null>(null);
   const [passportFacId, setPassportFacId] =
     useState<FacilityId>(activeFacilityId);
   const [passportMedId, setPassportMedId] = useState<MedicineId>(
@@ -134,7 +157,7 @@ export function SecondaryWorkspace({
     module === "hospital-network"
       ? "map"
       : module === "medicine-inventory"
-        ? "stock-levels"
+        ? "all-medicines"
         : module === "predictive-intelligence"
           ? "forecasts"
           : module === "transfers"
@@ -143,11 +166,10 @@ export function SecondaryWorkspace({
               ? "recommendations"
               : "upcoming-risks";
 
-  const activeTab =
-    subTabByModule[module] ?? initialSubTab ?? defaultTab;
-
+  const subTabKey = `${module}::${initialSubTab ?? ""}`;
+  const activeTab = subTabByModule[subTabKey] ?? initialSubTab ?? defaultTab;
   const setActiveTab = (tabId: string) =>
-    setSubTabByModule((prev) => ({ ...prev, [module]: tabId }));
+    setSubTabByModule((prev) => ({ ...prev, [subTabKey]: tabId }));
 
   const stockoutRows = useMemo(() => {
     const rows = [];
@@ -172,7 +194,7 @@ export function SecondaryWorkspace({
           incomingShipments: state.incomingShipments,
           evaluatedAtIso: state.simulationClockIso,
         });
-        rows.push({ facility, medicine, assessment });
+        rows.push({ facility, medicine, policy, assessment });
       }
     }
     return rows;
@@ -227,29 +249,40 @@ export function SecondaryWorkspace({
     });
   }, [state]);
 
-  const q = searchTerm.trim().toLowerCase();
-
-  // 1. HOSPITAL NETWORK
+  // 1. HOSPITAL NETWORK (Geographic Map | Hospital Directory | Resource Availability)
   if (module === "hospital-network") {
+    const dirQuery = directorySearch.trim().toLowerCase();
+    const filteredFacilities = state.facilities.filter(
+      (f) =>
+        !dirQuery ||
+        f.name.toLowerCase().includes(dirQuery) ||
+        f.code.toLowerCase().includes(dirQuery) ||
+        f.zone.toLowerCase().includes(dirQuery)
+    );
+
+    const detailFac = inspectedFacilityDetailId
+      ? state.facilities.find((f) => f.id === inspectedFacilityDetailId) ?? null
+      : null;
+
     return (
       <div className="p-4 sm:p-6 lg:p-8 max-w-[1480px] w-full mx-auto space-y-5">
         <div>
-          <h1 className="text-[26px] lg:text-[28px] font-semibold tracking-[-0.02em] text-[var(--mnx-text-primary)]">
+          <h1 className="font-display text-[30px] lg:text-[32px] font-semibold tracking-[-0.025em] text-[var(--mnx-text-primary)]">
             Hospital Network
           </h1>
           <p className="text-[14px] text-[var(--mnx-text-secondary)] mt-1">
-            Geographic schematic, facility capabilities, and live medicine availability across five Navi Mumbai hospitals.
+            Interactive geographic network, searchable hospital directory, and cross-facility medicine availability.
           </p>
         </div>
 
         <SubTabBar
-          label="Hospital network views"
+          label="Hospital network sections"
           active={activeTab}
           onChange={setActiveTab}
           tabs={[
-            { id: "map", label: "Map" },
-            { id: "facilities", label: "Facilities" },
-            { id: "availability", label: "Availability" },
+            { id: "map", label: "Geographic Map" },
+            { id: "facilities", label: "Hospital Directory" },
+            { id: "availability", label: "Resource Availability" },
           ]}
         />
 
@@ -266,96 +299,178 @@ export function SecondaryWorkspace({
             onSelectFacility={onSelectMapFacility}
             activeTransfer={activeTransfer}
             facilityUsableMap={facilityUsableMap}
-            onOpenFacilityDetails={(facId) =>
-              onOpenPassport(facId, activeMedicine.id)
+            theme={theme}
+            onViewInventory={(facId, medId) => onOpenPassport(facId, medId)}
+            onViewFacility={(facId) => {
+              setInspectedFacilityDetailId(facId);
+              setActiveTab("facilities");
+            }}
+            onReviewTransfer={(donorId) =>
+              onOpenEmergencyCentre(activeFacilityId, activeMedicine.id, donorId)
             }
-            heightClass="h-[430px] lg:h-[490px]"
+            heightClass="h-[420px] lg:h-[490px]"
           />
         )}
 
         {activeTab === "facilities" && (
-          <div className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-x-auto">
-            <table className="w-full text-left text-[13.5px]">
-              <thead className="bg-[var(--mnx-surface-secondary)] text-[var(--mnx-text-secondary)] border-b border-[var(--mnx-border)]">
-                <tr>
-                  <th className="py-3 px-4 font-medium">Hospital</th>
-                  <th className="py-3 px-4 font-medium">Storage</th>
-                  <th className="py-3 px-4 font-medium">Available Stock</th>
-                  <th className="py-3 px-4 font-medium">Reserved</th>
-                  <th className="py-3 px-4 font-medium">Shortage Alerts</th>
-                  <th className="py-3 px-4 font-medium">Coordinator (Sim.)</th>
-                  <th className="py-3 px-4 font-medium">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--mnx-border)]">
-                {state.facilities.map((fac) => {
-                  const facRows = stockoutRows.filter(
-                    (r) => r.facility.id === fac.id
-                  );
-                  const usable = facRows.reduce(
-                    (s, r) => s + r.assessment.usableUnreservedUnits,
-                    0
-                  );
-                  const reserved = facRows.reduce(
-                    (s, r) => s + r.assessment.reservedUnits,
-                    0
-                  );
-                  const critical = facRows.filter(
-                    (r) => r.assessment.severity === "critical"
-                  ).length;
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <label htmlFor="hospital-dir-search" className="sr-only">
+                  Search hospital directory
+                </label>
+                <input
+                  id="hospital-dir-search"
+                  type="text"
+                  value={directorySearch}
+                  onChange={(e) => setDirectorySearch(e.target.value)}
+                  placeholder="Search hospital name, ID, or locality…"
+                  className="h-9 w-72 max-w-full px-3 rounded-md bg-[var(--mnx-surface)] border border-[var(--mnx-border)] text-[13.5px] text-[var(--mnx-text-primary)]"
+                />
+              </div>
+              <span className="text-[12.5px] text-[var(--mnx-text-muted)]">
+                Showing {filteredFacilities.length} of {state.facilities.length} regional facilities (demonstration data)
+              </span>
+            </div>
 
-                  return (
-                    <tr key={fac.id} className="hover:bg-[var(--mnx-surface-secondary)]">
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-[var(--mnx-text-primary)]">
-                          {fac.name}
-                        </div>
-                        <div className="text-[12px] text-[var(--mnx-text-muted)]">
-                          {fac.zone} · <span className="font-mono">{fac.code}</span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 capitalize text-[var(--mnx-text-secondary)]">
-                        {fac.storageCapabilities.join(", ")}
-                      </td>
-                      <td className="py-3 px-4 font-semibold tabular-nums text-[var(--mnx-text-primary)]">
-                        {usable}
-                      </td>
-                      <td className="py-3 px-4 tabular-nums text-[var(--mnx-text-secondary)]">
-                        {reserved}
-                      </td>
-                      <td className="py-3 px-4 tabular-nums">
-                        <span
-                          className={
-                            critical > 0
-                              ? "font-semibold text-[var(--mnx-critical-text)]"
-                              : "text-[var(--mnx-positive-text)]"
-                          }
-                        >
-                          {critical}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-[13px] text-[var(--mnx-text-secondary)]">
-                        <div>{fac.contact.coordinatorName}</div>
-                        <div className="text-[12px] text-[var(--mnx-text-muted)]">
-                          {fac.contact.pharmacyDeskPhone}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenEmergencyCentre(fac.id, activeMedicine.id)
-                          }
-                          className="px-3 py-1.5 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[12.5px] font-medium"
-                        >
-                          Open Emergency Triage
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-x-auto">
+              <table className="w-full text-left text-[13.5px]">
+                <thead className="bg-[var(--mnx-surface-secondary)] text-[var(--mnx-text-secondary)] border-b border-[var(--mnx-border)]">
+                  <tr>
+                    <th className="py-3 px-4 font-medium">Facility Name &amp; ID</th>
+                    <th className="py-3 px-4 font-medium">Locality</th>
+                    <th className="py-3 px-4 font-medium">Medicine Records</th>
+                    <th className="py-3 px-4 font-medium">Stockout Risks</th>
+                    <th className="py-3 px-4 font-medium">Transferable Stock</th>
+                    <th className="py-3 px-4 font-medium">Pending Transfers</th>
+                    <th className="py-3 px-4 font-medium">Contact (Demo)</th>
+                    <th className="py-3 px-4 font-medium">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--mnx-border)]">
+                  {filteredFacilities.map((fac) => {
+                    const facRows = stockoutRows.filter(
+                      (r) => r.facility.id === fac.id
+                    );
+                    const medIds = new Set(
+                      state.batches
+                        .filter((b) => b.facilityId === fac.id)
+                        .map((b) => b.medicineId)
+                    );
+                    const risks = facRows.filter(
+                      (r) =>
+                        r.assessment.severity === "critical" ||
+                        r.assessment.severity === "high"
+                    ).length;
+                    const transferableSum = facRows.reduce((sum, r) => {
+                      const safety = r.policy?.safetyStockUnits ?? 0;
+                      return (
+                        sum +
+                        Math.max(0, r.assessment.usableUnreservedUnits - safety)
+                      );
+                    }, 0);
+                    const pendingCount = state.transfers.filter(
+                      (t) =>
+                        (t.fromFacilityId === fac.id ||
+                          t.toFacilityId === fac.id) &&
+                        t.status !== "RECONCILED" &&
+                        t.status !== "REJECTED" &&
+                        t.status !== "CANCELLED"
+                    ).length;
+
+                    return (
+                      <tr
+                        key={fac.id}
+                        className={
+                          inspectedFacilityDetailId === fac.id
+                            ? "bg-[var(--mnx-primary-soft)]"
+                            : "hover:bg-[var(--mnx-surface-secondary)]"
+                        }
+                      >
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-[var(--mnx-text-primary)]">
+                            {fac.name}
+                          </div>
+                          <div className="font-mono text-[11.5px] text-[var(--mnx-text-muted)]">
+                            {fac.code}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-[var(--mnx-text-secondary)]">
+                          {fac.zone}
+                        </td>
+                        <td className="py-3 px-4 tabular-nums font-medium">
+                          {medIds.size}
+                        </td>
+                        <td className="py-3 px-4 tabular-nums">
+                          <span
+                            className={
+                              risks > 0
+                                ? "font-semibold text-[var(--mnx-critical-text)]"
+                                : "text-[var(--mnx-positive-text)]"
+                            }
+                          >
+                            {risks}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 tabular-nums font-medium text-[var(--mnx-positive-text)]">
+                          {transferableSum} units
+                        </td>
+                        <td className="py-3 px-4 tabular-nums">
+                          {pendingCount}
+                        </td>
+                        <td className="py-3 px-4 text-[12.5px] text-[var(--mnx-text-secondary)]">
+                          <div>{fac.contact.coordinatorName}</div>
+                          <div className="text-[11.5px] text-[var(--mnx-text-muted)]">
+                            {fac.contact.pharmacyDeskPhone}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInspectedFacilityDetailId(fac.id);
+                              onSelectMapFacility(fac.id);
+                            }}
+                            className="px-3 py-1.5 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[12.5px] font-medium"
+                          >
+                            View Facility
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {detailFac && (
+              <section
+                aria-label="Selected facility operational context"
+                className="bg-[var(--mnx-surface)] border border-[var(--mnx-primary-border)] rounded-lg p-5 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-[17px] font-semibold text-[var(--mnx-text-primary)]">
+                      {detailFac.name} ({detailFac.code})
+                    </h2>
+                    <p className="text-[13px] text-[var(--mnx-text-secondary)]">
+                      {detailFac.zone} · Storage capabilities:{" "}
+                      {detailFac.storageCapabilities.join(", ")} · Coordinator:{" "}
+                      {detailFac.contact.coordinatorName} ({detailFac.contact.pharmacyDeskPhone})
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenEmergencyCentre(detailFac.id, activeMedicine.id)
+                    }
+                    className="px-3.5 py-2 rounded-md bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)] text-[13px] font-medium"
+                  >
+                    Open Emergency Triage for Facility
+                  </button>
+                </div>
+              </section>
+            )}
           </div>
         )}
 
@@ -380,6 +495,7 @@ export function SecondaryWorkspace({
                         {med.name}
                       </div>
                       <div className="text-[12px] text-[var(--mnx-text-muted)]">
+                        <span className="font-mono">{med.skuCode}</span> ·{" "}
                         {med.strength} · {med.unit}
                       </div>
                     </td>
@@ -399,7 +515,7 @@ export function SecondaryWorkspace({
                             <button
                               type="button"
                               onClick={() => onOpenPassport(fac.id, med.id)}
-                              className="font-medium text-[var(--mnx-primary)] hover:underline"
+                              className="font-medium text-[var(--mnx-accent)] hover:underline"
                             >
                               {summary.usableUnreservedUnits} {med.unit}s
                             </button>
@@ -419,156 +535,403 @@ export function SecondaryWorkspace({
     );
   }
 
-  // 2. MEDICINE INVENTORY (integrates Expiry Watch!)
+  // 2. MEDICINE INVENTORY (All Medicines | Low Stock | Expiring Soon | Medicine Passports | Batch Records)
   if (module === "medicine-inventory") {
+    const q = searchTerm.trim().toLowerCase();
+
+    // Build consolidated per-(facility, medicine) or catalog inventory rows
+    const inventoryRows = state.facilities.flatMap((fac) => {
+      if (facilityFilter !== "all" && fac.id !== facilityFilter) return [];
+      return state.medicines.flatMap((med) => {
+        const hasBatch = state.batches.some(
+          (b) => b.facilityId === fac.id && b.medicineId === med.id
+        );
+        const pol = state.policies.find(
+          (p) => p.facilityId === fac.id && p.medicineId === med.id
+        );
+        if (!hasBatch && !pol) return [];
+        const hist = state.consumptionHistories.find(
+          (h) => h.facilityId === fac.id && h.medicineId === med.id
+        );
+        const assessment = assessStockoutRisk({
+          facilityId: fac.id,
+          medicineId: med.id,
+          batches: state.batches,
+          policy: pol,
+          consumptionHistory: hist,
+          incomingShipments: state.incomingShipments,
+          evaluatedAtIso: state.simulationClockIso,
+        });
+        const expiry = analyzeMedicineExpiry({
+          facilityId: fac.id,
+          medicine: med,
+          batches: state.batches,
+          averageDailyConsumption: assessment.averageDailyConsumption,
+          evaluatedAtIso: state.simulationClockIso,
+        });
+        const safetyStock = pol?.safetyStockUnits ?? 0;
+        const earliestDays = expiry.fefoBatches[0]?.daysRemaining ?? 9999;
+        const expiryStatus =
+          expiry.expiredExcludedUnits > 0 && expiry.fefoBatches.length === 0
+            ? "Expired"
+            : earliestDays <= 30
+              ? "Expiring Soon"
+              : expiry.expiredExcludedUnits > 0
+                ? "Has Expired Batch"
+                : "Healthy";
+
+        const stockStatus =
+          assessment.severity === "critical" ||
+          assessment.immediateDeficitUnits > 0
+            ? "Critical Low"
+            : assessment.usableUnreservedUnits < safetyStock ||
+                assessment.severity === "high" ||
+                assessment.severity === "moderate"
+              ? "Low Stock"
+              : "Adequate";
+
+        return [
+          {
+            facility: fac,
+            medicine: med,
+            assessment,
+            expiry,
+            safetyStock,
+            earliestDays,
+            expiryStatus,
+            stockStatus,
+          },
+        ];
+      });
+    });
+
+    const filteredRows = inventoryRows
+      .filter((r) => {
+        if (
+          q &&
+          !r.medicine.name.toLowerCase().includes(q) &&
+          !r.medicine.skuCode.toLowerCase().includes(q) &&
+          !r.facility.name.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+        if (activeTab === "low-stock") {
+          return r.stockStatus !== "Adequate";
+        }
+        if (activeTab === "expiring-soon") {
+          return (
+            r.expiry.nearExpiryUnreservedUnits > 0 ||
+            r.expiry.expiredExcludedUnits > 0 ||
+            r.expiry.estimatedUnitsExpiringBeforeConsumption > 0
+          );
+        }
+        if (stockStatusFilter !== "all") {
+          if (stockStatusFilter === "critical" && r.stockStatus !== "Critical Low")
+            return false;
+          if (stockStatusFilter === "low" && r.stockStatus === "Adequate")
+            return false;
+          if (stockStatusFilter === "adequate" && r.stockStatus !== "Adequate")
+            return false;
+        }
+        if (expiryFilter !== "all") {
+          if (expiryFilter === "expiring" && r.earliestDays > 30) return false;
+          if (
+            expiryFilter === "expired" &&
+            r.expiry.expiredExcludedUnits === 0
+          )
+            return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortBy === "available") {
+          return (
+            a.assessment.usableUnreservedUnits -
+            b.assessment.usableUnreservedUnits
+          );
+        }
+        if (sortBy === "expiry") {
+          return a.earliestDays - b.earliestDays;
+        }
+        return a.medicine.name.localeCompare(b.medicine.name);
+      });
+
     const filteredBatches = state.batches.filter((b) => {
+      if (facilityFilter !== "all" && b.facilityId !== facilityFilter) {
+        return false;
+      }
       if (!q) return true;
       const med = state.medicines.find((m) => m.id === b.medicineId);
       const fac = state.facilities.find((f) => f.id === b.facilityId);
       return (
         med?.name.toLowerCase().includes(q) ||
+        med?.skuCode.toLowerCase().includes(q) ||
         fac?.name.toLowerCase().includes(q) ||
         b.lotNumber.toLowerCase().includes(q)
       );
     });
 
-    const pFacility =
-      state.facilities.find((f) => f.id === passportFacId) ??
-      state.facilities[0];
-    const pMedicine =
-      state.medicines.find((m) => m.id === passportMedId) ??
-      state.medicines[0];
-    const pHistory = state.consumptionHistories.find(
-      (h) => h.facilityId === pFacility.id && h.medicineId === pMedicine.id
-    );
-    const pStockout = assessStockoutRisk({
-      facilityId: pFacility.id,
-      medicineId: pMedicine.id,
-      batches: state.batches,
-      policy: state.policies.find(
-        (p) => p.facilityId === pFacility.id && p.medicineId === pMedicine.id
-      ),
-      consumptionHistory: pHistory,
-      incomingShipments: state.incomingShipments,
-      evaluatedAtIso: state.simulationClockIso,
-    });
-    const pExpiry = analyzeMedicineExpiry({
-      facilityId: pFacility.id,
-      medicine: pMedicine,
-      batches: state.batches,
-      averageDailyConsumption: pStockout.averageDailyConsumption,
-      evaluatedAtIso: state.simulationClockIso,
+    const passportRecord = buildMedicinePassportRecord({
+      state,
+      medicineId: passportMedId,
+      facilityId: passportFacId,
     });
 
     return (
       <div className="p-4 sm:p-6 lg:p-8 max-w-[1480px] w-full mx-auto space-y-5">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-[26px] lg:text-[28px] font-semibold tracking-[-0.02em] text-[var(--mnx-text-primary)]">
+            <h1 className="font-display text-[30px] lg:text-[32px] font-semibold tracking-[-0.025em] text-[var(--mnx-text-primary)]">
               Medicine Inventory
             </h1>
             <p className="text-[14px] text-[var(--mnx-text-secondary)] mt-1">
-              Batch-level available stock, Medicine Passports, and expiry tracking across 10 simulated SKUs.
+              Manage hospital medicines, receive new stock batches, inspect expiry timelines, and generate Medicine Passports.
             </p>
           </div>
-          <div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => onOpenReceiveStock(activeMedicine.id)}
+              className="h-10 px-3.5 rounded-md bg-[var(--mnx-surface)] hover:bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13.5px] font-medium text-[var(--mnx-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+            >
+              Receive Stock
+            </button>
+            <button
+              type="button"
+              onClick={onOpenAddMedicine}
+              className="h-10 px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+            >
+              Add Medicine
+            </button>
+          </div>
+        </div>
+
+        <SubTabBar
+          label="Medicine inventory views"
+          active={activeTab}
+          onChange={setActiveTab}
+          tabs={[
+            { id: "all-medicines", label: "All Medicines" },
+            { id: "low-stock", label: "Low Stock" },
+            { id: "expiring-soon", label: "Expiring Soon" },
+            { id: "passports", label: "Medicine Passports" },
+            { id: "batch-records", label: "Batch Records" },
+          ]}
+        />
+
+        {activeTab !== "passports" && (
+          <div className="flex flex-wrap items-center gap-2.5">
             <label htmlFor="inv-search-input" className="sr-only">
-              Filter inventory
+              Search medicines by name or SKU
             </label>
             <input
               id="inv-search-input"
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Filter by medicine, lot, or hospital…"
-              className="h-9 w-64 px-3 rounded-md bg-[var(--mnx-surface)] border border-[var(--mnx-border)] text-[13.5px] text-[var(--mnx-text-primary)] placeholder:text-[var(--mnx-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--mnx-focus)]"
+              placeholder="Search medicine name, SKU, or lot…"
+              className="h-9 w-64 max-w-full px-3 rounded-md bg-[var(--mnx-surface)] border border-[var(--mnx-border)] text-[13.5px] text-[var(--mnx-text-primary)]"
             />
+
+            <select
+              aria-label="Filter by facility"
+              value={facilityFilter}
+              onChange={(e) => setFacilityFilter(e.target.value)}
+              className="h-9 px-2.5 rounded-md bg-[var(--mnx-surface)] border border-[var(--mnx-border)] text-[13px] text-[var(--mnx-text-primary)]"
+            >
+              <option value="all">All facilities</option>
+              {state.facilities.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+
+            {activeTab !== "batch-records" && (
+              <>
+                <select
+                  aria-label="Filter by stock status"
+                  value={stockStatusFilter}
+                  onChange={(e) => setStockStatusFilter(e.target.value)}
+                  className="h-9 px-2.5 rounded-md bg-[var(--mnx-surface)] border border-[var(--mnx-border)] text-[13px] text-[var(--mnx-text-primary)]"
+                >
+                  <option value="all">All stock statuses</option>
+                  <option value="critical">Critical low only</option>
+                  <option value="low">Low &amp; critical</option>
+                  <option value="adequate">Adequate only</option>
+                </select>
+
+                <select
+                  aria-label="Filter by expiry"
+                  value={expiryFilter}
+                  onChange={(e) => setExpiryFilter(e.target.value)}
+                  className="h-9 px-2.5 rounded-md bg-[var(--mnx-surface)] border border-[var(--mnx-border)] text-[13px] text-[var(--mnx-text-primary)]"
+                >
+                  <option value="all">All expiry states</option>
+                  <option value="expiring">Expiring within 30 days</option>
+                  <option value="expired">Has expired batch</option>
+                </select>
+
+                <select
+                  aria-label="Sort inventory"
+                  value={sortBy}
+                  onChange={(e) =>
+                    setSortBy(e.target.value as "name" | "available" | "expiry")
+                  }
+                  className="h-9 px-2.5 rounded-md bg-[var(--mnx-surface)] border border-[var(--mnx-border)] text-[13px] text-[var(--mnx-text-primary)]"
+                >
+                  <option value="name">Sort: Medicine name</option>
+                  <option value="available">Sort: Lowest available</option>
+                  <option value="expiry">Sort: Earliest expiry</option>
+                </select>
+              </>
+            )}
           </div>
-        </div>
+        )}
 
-        <SubTabBar
-          label="Medicine inventory sections"
-          active={activeTab}
-          onChange={setActiveTab}
-          tabs={[
-            { id: "stock-levels", label: "Stock Levels" },
-            { id: "passports", label: "Medicine Passports" },
-            { id: "batch-expiry", label: "Batch Expiry" },
-          ]}
-        />
-
-        {activeTab === "stock-levels" && (
+        {(activeTab === "all-medicines" ||
+          activeTab === "low-stock" ||
+          activeTab === "expiring-soon") && (
           <div className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-x-auto">
-            <table className="w-full text-left text-[13.5px]">
-              <thead className="bg-[var(--mnx-surface-secondary)] text-[var(--mnx-text-secondary)] border-b border-[var(--mnx-border)]">
-                <tr>
-                  <th className="py-3 px-4 font-medium">Medicine</th>
-                  <th className="py-3 px-4 font-medium">Hospital</th>
-                  <th className="py-3 px-4 font-medium">Lot Number</th>
-                  <th className="py-3 px-4 font-medium">Status</th>
-                  <th className="py-3 px-4 font-medium">Available / Total</th>
-                  <th className="py-3 px-4 font-medium">Reserved</th>
-                  <th className="py-3 px-4 font-medium">Expiry Date</th>
-                  <th className="py-3 px-4 font-medium">Passport</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--mnx-border)]">
-                {filteredBatches.map((batch) => {
-                  const med = state.medicines.find((m) => m.id === batch.medicineId)!;
-                  const fac = state.facilities.find((f) => f.id === batch.facilityId)!;
-                  const avail = Math.max(0, batch.quantity - batch.reservedQuantity);
-                  return (
-                    <tr key={batch.id} className="hover:bg-[var(--mnx-surface-secondary)]">
+            {filteredRows.length === 0 ? (
+              <div className="p-8 text-center space-y-2">
+                <div className="text-[14.5px] font-semibold text-[var(--mnx-text-primary)]">
+                  No matching medicine records
+                </div>
+                <p className="text-[13px] text-[var(--mnx-text-secondary)]">
+                  Adjust your search or filters, or add a new medicine record.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchTerm("");
+                    setFacilityFilter("all");
+                    setStockStatusFilter("all");
+                    setExpiryFilter("all");
+                  }}
+                  className="text-[13px] font-medium text-[var(--mnx-accent)] hover:underline"
+                >
+                  Clear filters
+                </button>
+              </div>
+            ) : (
+              <table className="w-full text-left text-[13.5px]">
+                <thead className="bg-[var(--mnx-surface-secondary)] text-[var(--mnx-text-secondary)] border-b border-[var(--mnx-border)]">
+                  <tr>
+                    <th className="py-3 px-4 font-medium">Medicine</th>
+                    <th className="py-3 px-4 font-medium hidden md:table-cell">
+                      SKU
+                    </th>
+                    <th className="py-3 px-4 font-medium hidden lg:table-cell">
+                      Strength &amp; Form
+                    </th>
+                    <th className="py-3 px-4 font-medium">Available</th>
+                    <th className="py-3 px-4 font-medium hidden sm:table-cell">
+                      Reserved
+                    </th>
+                    <th className="py-3 px-4 font-medium hidden lg:table-cell">
+                      Safety Stock
+                    </th>
+                    <th className="py-3 px-4 font-medium">Expiry Status</th>
+                    <th className="py-3 px-4 font-medium">Stock Status</th>
+                    <th className="py-3 px-4 font-medium">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--mnx-border)]">
+                  {filteredRows.map((row) => (
+                    <tr
+                      key={`${row.facility.id}-${row.medicine.id}`}
+                      className="hover:bg-[var(--mnx-surface-secondary)] transition-colors duration-150"
+                    >
                       <td className="py-3 px-4">
-                        <div className="font-medium text-[var(--mnx-text-primary)]">
-                          {med.name}
-                        </div>
-                        <div className="text-[12px] text-[var(--mnx-text-muted)]">
-                          {med.strength} · {med.storageRequirement}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenPassport(row.facility.id, row.medicine.id)
+                          }
+                          className="text-left font-semibold text-[var(--mnx-text-primary)] hover:text-[var(--mnx-accent)] hover:underline"
+                        >
+                          {row.medicine.name}
+                        </button>
+                        <div className="text-[12px] text-[var(--mnx-text-secondary)]">
+                          {row.facility.name}
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-[var(--mnx-text-secondary)]">
-                        {fac.name}
+                      <td className="py-3 px-4 font-mono text-[12px] text-[var(--mnx-text-secondary)] hidden md:table-cell">
+                        {row.medicine.skuCode}
                       </td>
-                      <td className="py-3 px-4 font-mono text-[12px] text-[var(--mnx-text-primary)]">
-                        {batch.lotNumber}
+                      <td className="py-3 px-4 text-[13px] text-[var(--mnx-text-secondary)] hidden lg:table-cell">
+                        {row.medicine.strength} · {row.medicine.formulation}
+                      </td>
+                      <td className="py-3 px-4 tabular-nums font-semibold text-[var(--mnx-text-primary)]">
+                        {row.assessment.usableUnreservedUnits}{" "}
+                        <span className="font-normal text-[var(--mnx-text-muted)]">
+                          {row.medicine.unit}s
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 tabular-nums text-[var(--mnx-text-secondary)] hidden sm:table-cell">
+                        {row.assessment.reservedUnits}
+                      </td>
+                      <td className="py-3 px-4 tabular-nums text-[var(--mnx-text-secondary)] hidden lg:table-cell">
+                        {row.safetyStock}
+                      </td>
+                      <td className="py-3 px-4 text-[12.5px]">
+                        <span
+                          className={
+                            row.expiryStatus === "Expiring Soon" ||
+                            row.expiryStatus === "Has Expired Batch"
+                              ? "text-[var(--mnx-warning-text)] font-medium"
+                              : row.expiryStatus === "Expired"
+                                ? "text-[var(--mnx-critical-text)] font-medium"
+                                : "text-[var(--mnx-text-secondary)]"
+                          }
+                        >
+                          {row.expiryStatus}
+                          {row.earliestDays < 9999
+                            ? ` (${Math.round(row.earliestDays)}d)`
+                            : ""}
+                        </span>
                       </td>
                       <td className="py-3 px-4">
                         <span
-                          className={`px-2 py-0.5 rounded border text-[12px] font-medium capitalize ${
-                            batch.status === "usable"
-                              ? "bg-[var(--mnx-positive-soft)] border-[var(--mnx-positive-border)] text-[var(--mnx-positive-text)]"
-                              : batch.status === "quarantined"
-                                ? "bg-[var(--mnx-warning-soft)] border-[var(--mnx-warning-border)] text-[var(--mnx-warning-text)]"
-                                : "bg-[var(--mnx-critical-soft)] border-[var(--mnx-critical-border)] text-[var(--mnx-critical-text)]"
+                          className={`inline-flex items-center gap-1.5 text-[12.5px] font-medium whitespace-nowrap ${
+                            row.stockStatus === "Critical Low"
+                              ? "text-[var(--mnx-critical-text)]"
+                              : row.stockStatus === "Low Stock"
+                                ? "text-[var(--mnx-warning-text)]"
+                                : "text-[var(--mnx-positive-text)]"
                           }`}
                         >
-                          {batch.status}
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              row.stockStatus === "Critical Low"
+                                ? "bg-[var(--mnx-critical)]"
+                                : row.stockStatus === "Low Stock"
+                                  ? "bg-[var(--mnx-warning)]"
+                                  : "bg-[var(--mnx-positive)]"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          {row.stockStatus}
                         </span>
-                      </td>
-                      <td className="py-3 px-4 tabular-nums font-medium text-[var(--mnx-text-primary)]">
-                        {avail} / {batch.quantity} {med.unit}s
-                      </td>
-                      <td className="py-3 px-4 tabular-nums text-[var(--mnx-text-secondary)]">
-                        {batch.reservedQuantity}
-                      </td>
-                      <td className="py-3 px-4 tabular-nums text-[var(--mnx-text-secondary)]">
-                        {batch.expiryDateIso.slice(0, 10)}
                       </td>
                       <td className="py-3 px-4">
                         <button
                           type="button"
-                          onClick={() => onOpenPassport(fac.id, med.id)}
-                          className="text-[13px] font-medium text-[var(--mnx-primary)] hover:underline"
+                          onClick={() =>
+                            onOpenPassport(row.facility.id, row.medicine.id)
+                          }
+                          className="text-[13px] font-medium text-[var(--mnx-accent)] hover:underline whitespace-nowrap"
                         >
-                          Open Passport
+                          View Passport
                         </button>
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         )}
 
@@ -584,12 +947,12 @@ export function SecondaryWorkspace({
                 </label>
                 <select
                   id="passport-fac-select"
-                  value={pFacility.id}
+                  value={passportFacId}
                   onChange={(e) => setPassportFacId(e.target.value)}
                   className="h-9 px-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13.5px] text-[var(--mnx-text-primary)]"
                 >
                   {state.facilities.map((f) => (
-                    <option key={f.id} value={f.id} className="bg-[var(--mnx-surface)]">
+                    <option key={f.id} value={f.id}>
                       {f.name}
                     </option>
                   ))}
@@ -604,12 +967,12 @@ export function SecondaryWorkspace({
                 </label>
                 <select
                   id="passport-med-select"
-                  value={pMedicine.id}
+                  value={passportMedId}
                   onChange={(e) => setPassportMedId(e.target.value)}
                   className="h-9 px-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13.5px] text-[var(--mnx-text-primary)]"
                 >
                   {state.medicines.map((m) => (
-                    <option key={m.id} value={m.id} className="bg-[var(--mnx-surface)]">
+                    <option key={m.id} value={m.id}>
                       {m.name} ({m.strength})
                     </option>
                   ))}
@@ -617,173 +980,74 @@ export function SecondaryWorkspace({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)]">
-                <div className="text-[12px] text-[var(--mnx-text-secondary)]">
-                  Available stock
-                </div>
-                <div className="text-[22px] font-semibold tabular-nums text-[var(--mnx-text-primary)]">
-                  {pStockout.usableUnreservedUnits} {pMedicine.unit}s
-                </div>
-              </div>
-              <div className="p-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)]">
-                <div className="text-[12px] text-[var(--mnx-text-secondary)]">
-                  Reserved stock
-                </div>
-                <div className="text-[22px] font-semibold tabular-nums text-[var(--mnx-text-primary)]">
-                  {pStockout.reservedUnits} {pMedicine.unit}s
-                </div>
-              </div>
-              <div className="p-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)]">
-                <div className="text-[12px] text-[var(--mnx-text-secondary)]">
-                  Excluded (exp./quar.)
-                </div>
-                <div className="text-[22px] font-semibold tabular-nums text-[var(--mnx-critical-text)]">
-                  {pStockout.expiredExcludedUnits +
-                    pStockout.quarantinedExcludedUnits}
-                </div>
-              </div>
-              <div className="p-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)]">
-                <div className="text-[12px] text-[var(--mnx-text-secondary)]">
-                  Avg daily consumption
-                </div>
-                <div className="text-[22px] font-semibold tabular-nums text-[var(--mnx-text-primary)]">
-                  {pStockout.averageDailyConsumption}/day
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="text-[14px] font-semibold text-[var(--mnx-text-primary)]">
-                Batches (First Expiry, First Out Order)
-              </div>
-              {pExpiry.fefoBatches.length === 0 &&
-              pExpiry.excludedBatches.length === 0 ? (
-                <p className="text-[13.5px] text-[var(--mnx-text-secondary)]">
-                  No batches held for {pMedicine.name} at {pFacility.name}.
-                </p>
-              ) : (
-                <div className="border border-[var(--mnx-border)] rounded-md overflow-hidden">
-                  <table className="w-full text-left text-[13px]">
-                    <thead className="bg-[var(--mnx-surface-secondary)] text-[var(--mnx-text-secondary)] border-b border-[var(--mnx-border)]">
-                      <tr>
-                        <th className="py-2 px-3 font-medium">Lot</th>
-                        <th className="py-2 px-3 font-medium">Available</th>
-                        <th className="py-2 px-3 font-medium">Days Left</th>
-                        <th className="py-2 px-3 font-medium">Classification</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--mnx-border)]">
-                      {[...pExpiry.fefoBatches, ...pExpiry.excludedBatches].map(
-                        (b) => (
-                          <tr key={b.batchId}>
-                            <td className="py-2 px-3 font-mono text-[12px]">
-                              {b.lotNumber}
-                            </td>
-                            <td className="py-2 px-3 tabular-nums">
-                              {b.excludedFromUse ? 0 : b.unreservedQuantity} (
-                              {b.totalQuantity} total)
-                            </td>
-                            <td className="py-2 px-3 tabular-nums">
-                              {Math.round(b.daysRemaining)} days
-                            </td>
-                            <td className="py-2 px-3 capitalize">
-                              {b.excludedFromUse
-                                ? b.status
-                                : b.riskClassification.replace("_", " ")}
-                            </td>
-                          </tr>
-                        )
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+            {passportRecord && (
+              <MedicinePassportView
+                record={passportRecord}
+                onViewBatchRecords={() => setActiveTab("batch-records")}
+              />
+            )}
           </div>
         )}
 
-        {activeTab === "batch-expiry" && (
+        {activeTab === "batch-records" && (
           <div className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-x-auto">
             <table className="w-full text-left text-[13.5px]">
               <thead className="bg-[var(--mnx-surface-secondary)] text-[var(--mnx-text-secondary)] border-b border-[var(--mnx-border)]">
                 <tr>
-                  <th className="py-3 px-4 font-medium">Medicine &amp; Hospital</th>
-                  <th className="py-3 px-4 font-medium">Earliest Usable Lot</th>
-                  <th className="py-3 px-4 font-medium">Excluded (Exp./Quar.)</th>
-                  <th className="py-3 px-4 font-medium">Est. Expiring Unused</th>
-                  <th className="py-3 px-4 font-medium">Preventive Transfer Eligible</th>
-                  <th className="py-3 px-4 font-medium">Action</th>
+                  <th className="py-3 px-4 font-medium">Medicine</th>
+                  <th className="py-3 px-4 font-medium">Hospital</th>
+                  <th className="py-3 px-4 font-medium">Batch Lot</th>
+                  <th className="py-3 px-4 font-medium">Status</th>
+                  <th className="py-3 px-4 font-medium">Available / Total</th>
+                  <th className="py-3 px-4 font-medium">Reserved</th>
+                  <th className="py-3 px-4 font-medium">Expiry Date</th>
+                  <th className="py-3 px-4 font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--mnx-border)]">
-                {expiryReports.map(({ facility, medicine, report }) => {
-                  const first = report.fefoBatches[0];
+                {filteredBatches.map((batch) => {
+                  const med = state.medicines.find(
+                    (m) => m.id === batch.medicineId
+                  )!;
+                  const fac = state.facilities.find(
+                    (f) => f.id === batch.facilityId
+                  )!;
+                  const avail = Math.max(
+                    0,
+                    batch.quantity - batch.reservedQuantity
+                  );
                   return (
                     <tr
-                      key={`${facility.id}-${medicine.id}`}
+                      key={batch.id}
                       className="hover:bg-[var(--mnx-surface-secondary)]"
                     >
-                      <td className="py-3 px-4">
-                        <div className="font-medium text-[var(--mnx-text-primary)]">
-                          {medicine.name}
-                        </div>
-                        <div className="text-[12.5px] text-[var(--mnx-text-secondary)]">
-                          {facility.name}
-                        </div>
+                      <td className="py-3 px-4 font-medium text-[var(--mnx-text-primary)]">
+                        {med.name}
                       </td>
-                      <td className="py-3 px-4 tabular-nums text-[var(--mnx-text-primary)]">
-                        {first ? (
-                          <span>
-                            <span className="font-mono text-[12px]">
-                              {first.lotNumber}
-                            </span>{" "}
-                            · {Math.round(first.daysRemaining)} days left
-                          </span>
-                        ) : (
-                          "None usable"
-                        )}
+                      <td className="py-3 px-4 text-[var(--mnx-text-secondary)]">
+                        {fac.name}
                       </td>
-                      <td className="py-3 px-4 tabular-nums text-[var(--mnx-critical-text)]">
-                        {report.expiredExcludedUnits +
-                          report.quarantinedExcludedUnits}
+                      <td className="py-3 px-4 font-mono text-[12px]">
+                        {batch.lotNumber}
                       </td>
-                      <td className="py-3 px-4 tabular-nums font-medium text-[var(--mnx-warning-text)]">
-                        {report.estimatedUnitsExpiringBeforeConsumption}
+                      <td className="py-3 px-4 capitalize">{batch.status}</td>
+                      <td className="py-3 px-4 tabular-nums font-medium">
+                        {avail} / {batch.quantity} {med.unit}s
                       </td>
-                      <td className="py-3 px-4 tabular-nums text-[var(--mnx-positive-text)]">
-                        {report.preventiveRedistributionEligibleUnits}
+                      <td className="py-3 px-4 tabular-nums">
+                        {batch.reservedQuantity}
+                      </td>
+                      <td className="py-3 px-4 tabular-nums">
+                        {batch.expiryDateIso.slice(0, 10)}
                       </td>
                       <td className="py-3 px-4">
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onOpenPassport(facility.id, medicine.id)}
-                            className="text-[13px] font-medium text-[var(--mnx-primary)] hover:underline"
-                          >
-                            Batches
-                          </button>
-                          {report.preventiveRedistributionRecommended &&
-                            facility.id !== "hosp-a-vashi" && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onCreatePreventiveProposal(
-                                    facility.id,
-                                    "hosp-a-vashi",
-                                    medicine.id,
-                                    Math.min(
-                                      20,
-                                      report.preventiveRedistributionEligibleUnits
-                                    )
-                                  )
-                                }
-                                className="px-2.5 py-1 rounded bg-[var(--mnx-warning-soft)] border border-[var(--mnx-warning-border)] text-[var(--mnx-warning-text)] text-[12px] font-medium"
-                              >
-                                Propose Preventive Transfer
-                              </button>
-                            )}
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onOpenPassport(fac.id, med.id)}
+                          className="text-[13px] font-medium text-[var(--mnx-accent)] hover:underline"
+                        >
+                          Passport
+                        </button>
                       </td>
                     </tr>
                   );
@@ -796,13 +1060,13 @@ export function SecondaryWorkspace({
     );
   }
 
-  // 3. PREDICTIVE INTELLIGENCE (integrates Stockout Forecasts, Expiry Intelligence, Recommendations + Mode switch)
+  // 3. PREDICTIVE INTELLIGENCE
   if (module === "predictive-intelligence") {
     return (
       <div className="p-4 sm:p-6 lg:p-8 max-w-[1480px] w-full mx-auto space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-[26px] lg:text-[28px] font-semibold tracking-[-0.02em] text-[var(--mnx-text-primary)]">
+            <h1 className="font-display text-[30px] lg:text-[32px] font-semibold tracking-[-0.025em] text-[var(--mnx-text-primary)]">
               Predictive Intelligence
             </h1>
             <p className="text-[14px] text-[var(--mnx-text-secondary)] mt-1">
@@ -891,12 +1155,16 @@ export function SecondaryWorkspace({
                       {assessment.usableUnreservedUnits} {medicine.unit}s
                     </td>
                     <td className="py-3 px-4 tabular-nums text-[var(--mnx-text-secondary)]">
-                      {assessment.averageDailyConsumption}/day
+                      {assessment.hasConsumptionHistory
+                        ? `${assessment.averageDailyConsumption}/day`
+                        : "Insufficient consumption history"}
                     </td>
                     <td className="py-3 px-4 tabular-nums">
-                      {assessment.estimatedHoursUntilStockout !== null
-                        ? `${assessment.estimatedHoursUntilStockout} hrs (${assessment.estimatedDaysUntilStockout} d)`
-                        : "Zero daily burn"}
+                      {!assessment.hasConsumptionHistory
+                        ? "Insufficient history"
+                        : assessment.estimatedHoursUntilStockout !== null
+                          ? `${assessment.estimatedHoursUntilStockout} hrs (${assessment.estimatedDaysUntilStockout} d)`
+                          : "Zero daily burn"}
                     </td>
                     <td className="py-3 px-4 tabular-nums font-semibold">
                       <span
@@ -919,7 +1187,7 @@ export function SecondaryWorkspace({
                         onClick={() =>
                           onOpenEmergencyCentre(facility.id, medicine.id)
                         }
-                        className="text-[13px] font-medium text-[var(--mnx-primary)] hover:underline"
+                        className="text-[13px] font-medium text-[var(--mnx-accent)] hover:underline"
                       >
                         Triage
                       </button>
@@ -957,7 +1225,7 @@ export function SecondaryWorkspace({
                     <button
                       type="button"
                       onClick={() => onOpenPassport(facility.id, medicine.id)}
-                      className="text-[12.5px] font-medium text-[var(--mnx-primary)] hover:underline"
+                      className="text-[12.5px] font-medium text-[var(--mnx-accent)] hover:underline"
                     >
                       Inspect batches
                     </button>
@@ -988,6 +1256,26 @@ export function SecondaryWorkspace({
                       </div>
                     </div>
                   </div>
+                  {report.preventiveRedistributionRecommended &&
+                    facility.id !== "hosp-a-vashi" && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onCreatePreventiveProposal(
+                            facility.id,
+                            "hosp-a-vashi",
+                            medicine.id,
+                            Math.min(
+                              20,
+                              report.preventiveRedistributionEligibleUnits
+                            )
+                          )
+                        }
+                        className="px-3 py-1.5 rounded-md bg-[var(--mnx-warning-soft)] border border-[var(--mnx-warning-border)] text-[var(--mnx-warning-text)] text-[12.5px] font-medium"
+                      >
+                        Propose Preventive Transfer
+                      </button>
+                    )}
                 </div>
               ))}
           </div>
@@ -1004,7 +1292,7 @@ export function SecondaryWorkspace({
                   Transfer 40 vials of Medicine X from Hospital B — Nerul to Hospital A — Vashi
                 </div>
                 <p className="text-[13px] text-[var(--mnx-text-secondary)]">
-                  Clears 40-vial immediate shortage within 30 min simulated arrival (25m transit + 5m prep) while keeping 20 protected safety stock and 20 surplus at Nerul.
+                  Clears 40-vial immediate shortage within 30 min estimated arrival (25m transit + 5m prep) while keeping 20 protected safety stock and 20 surplus at Nerul.
                 </p>
               </div>
               <button
@@ -1080,11 +1368,11 @@ export function SecondaryWorkspace({
       <div className="p-4 sm:p-6 lg:p-8 max-w-[1480px] w-full mx-auto space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-[26px] lg:text-[28px] font-semibold tracking-[-0.02em] text-[var(--mnx-text-primary)]">
+            <h1 className="font-display text-[30px] lg:text-[32px] font-semibold tracking-[-0.025em] text-[var(--mnx-text-primary)]">
               Transfers &amp; Audit Trail
             </h1>
             <p className="text-[14px] text-[var(--mnx-text-secondary)] mt-1">
-              Human-authorized inter-hospital transfer requests, reservations, simulated dispatches, and inventory reconciliation.
+              Human-authorized inter-hospital transfer requests, reservations, dispatches, and inventory reconciliation.
             </p>
           </div>
           <div className="px-3.5 py-2 rounded-md bg-[var(--mnx-surface)] border border-[var(--mnx-border)] text-[13px] tabular-nums text-[var(--mnx-positive-text)] font-medium">
@@ -1189,7 +1477,7 @@ export function SecondaryWorkspace({
                               onClick={() => onOpenApprovalConfirm(t.id)}
                               className="px-2.5 py-1 rounded bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)] text-[12px] font-medium"
                             >
-                              Approve
+                              Review and Approve
                             </button>
                           )}
                           {t.status === "APPROVED" && (
@@ -1207,14 +1495,14 @@ export function SecondaryWorkspace({
                               onClick={() => onDispatchTransfer(t.id)}
                               className="px-2.5 py-1 rounded bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)] text-[12px] font-medium"
                             >
-                              Simulate Dispatch
+                              Dispatch
                             </button>
                           )}
                           {t.status === "DISPATCHED" && (
                             <button
                               type="button"
                               onClick={() => onConfirmReceipt(t.id)}
-                              className="px-2.5 py-1 rounded bg-[var(--mnx-positive)] text-[#FFFFFF] text-[12px] font-medium"
+                              className="px-2.5 py-1 rounded bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)] text-[12px] font-medium"
                             >
                               Confirm Receipt
                             </button>
@@ -1223,7 +1511,7 @@ export function SecondaryWorkspace({
                             <button
                               type="button"
                               onClick={() => onReconcileTransfer(t.id)}
-                              className="px-2.5 py-1 rounded bg-[var(--mnx-positive)] text-[#FFFFFF] text-[12px] font-medium"
+                              className="px-2.5 py-1 rounded bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)] text-[12px] font-medium"
                             >
                               Reconcile
                             </button>
@@ -1291,7 +1579,7 @@ export function SecondaryWorkspace({
     return (
       <div className="p-4 sm:p-6 lg:p-8 max-w-[1480px] w-full mx-auto space-y-5">
         <div>
-          <h1 className="text-[26px] lg:text-[28px] font-semibold tracking-[-0.02em] text-[var(--mnx-text-primary)]">
+          <h1 className="font-display text-[30px] lg:text-[32px] font-semibold tracking-[-0.025em] text-[var(--mnx-text-primary)]">
             Procurement
           </h1>
           <p className="text-[14px] text-[var(--mnx-text-secondary)] mt-1">
@@ -1429,126 +1717,9 @@ export function SecondaryWorkspace({
 
   // 6. RISK CALENDAR
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1480px] w-full mx-auto space-y-5">
-      <div>
-        <h1 className="text-[26px] lg:text-[28px] font-semibold tracking-[-0.02em] text-[var(--mnx-text-primary)]">
-          Risk Calendar
-        </h1>
-        <p className="text-[14px] text-[var(--mnx-text-secondary)] mt-1">
-          Chronological schedule of upcoming stock risks, supplier deliveries, and operational events.
-        </p>
-      </div>
-
-      <SubTabBar
-        label="Risk calendar sections"
-        active={activeTab}
-        onChange={setActiveTab}
-        tabs={[
-          { id: "upcoming-risks", label: "Upcoming Risks" },
-          { id: "deliveries", label: "Deliveries" },
-          { id: "operational-events", label: "Operational Events" },
-        ]}
-      />
-
-      {activeTab === "upcoming-risks" && (
-        <div className="space-y-3">
-          <div className="p-4 rounded-lg bg-[var(--mnx-critical-soft)] border border-[var(--mnx-critical-border)] flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-[12px] font-semibold text-[var(--mnx-critical-text)]">
-                2026-12-08 · 03:00 AM – 04:00 AM (60 min window)
-              </div>
-              <div className="text-[15px] font-semibold text-[var(--mnx-text-primary)]">
-                Hospital A — Vashi: Medicine X (40 additional vials needed)
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => onOpenEmergencyCentre("hosp-a-vashi", "med-x")}
-              className="px-3.5 py-2 rounded-md bg-[var(--mnx-critical)] text-[#FFFFFF] text-[13px] font-medium"
-            >
-              Open Emergency Centre
-            </button>
-          </div>
-
-          {expiryReports
-            .filter((e) => e.report.nearExpiryUnreservedUnits > 0)
-            .map(({ facility, medicine, report }) => (
-              <div
-                key={`cal-${facility.id}-${medicine.id}`}
-                className="p-4 rounded-lg bg-[var(--mnx-warning-soft)] border border-[var(--mnx-warning-border)] flex flex-wrap items-center justify-between gap-3"
-              >
-                <div>
-                  <div className="text-[12px] font-semibold text-[var(--mnx-warning-text)]">
-                    {report.fefoBatches[0]?.expiryDateIso.slice(0, 10)} ·{" "}
-                    {Math.round(report.fefoBatches[0]?.daysRemaining ?? 0)} days remaining
-                  </div>
-                  <div className="text-[15px] font-semibold text-[var(--mnx-text-primary)]">
-                    {facility.name}: {medicine.name} ({report.nearExpiryUnreservedUnits}{" "}
-                    {medicine.unit}s near expiry)
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onOpenPassport(facility.id, medicine.id)}
-                  className="px-3 py-1.5 rounded-md bg-[var(--mnx-surface)] border border-[var(--mnx-warning-border)] text-[var(--mnx-warning-text)] text-[13px] font-medium"
-                >
-                  Inspect Batches
-                </button>
-              </div>
-            ))}
-        </div>
-      )}
-
-      {activeTab === "deliveries" && (
-        <div className="space-y-3">
-          {state.incomingShipments.map((s) => {
-            const fac = state.facilities.find((f) => f.id === s.facilityId);
-            const med = state.medicines.find((m) => m.id === s.medicineId);
-            return (
-              <div
-                key={s.id}
-                className="p-4 rounded-lg bg-[var(--mnx-surface)] border border-[var(--mnx-border)] flex flex-wrap items-center justify-between gap-2"
-              >
-                <div>
-                  <div className="text-[12px] text-[var(--mnx-text-muted)]">
-                    {s.expectedArrivalIso.replace("T", " ").slice(0, 16)} ·{" "}
-                    {s.supplierName}
-                  </div>
-                  <div className="text-[15px] font-semibold text-[var(--mnx-text-primary)]">
-                    {fac?.name}: +{s.quantity} {med?.unit}s {med?.name}
-                  </div>
-                </div>
-                <span className="px-2.5 py-0.5 rounded border border-[var(--mnx-border)] bg-[var(--mnx-surface-secondary)] text-[12px] font-medium capitalize">
-                  {s.confidence} · {s.status}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {activeTab === "operational-events" && (
-        <div className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg divide-y divide-[var(--mnx-border)]">
-          {[...state.auditEvents].reverse().map((ev) => (
-            <div
-              key={ev.id}
-              className="p-4 flex flex-wrap items-center justify-between gap-2 text-[13.5px]"
-            >
-              <div>
-                <div className="font-medium text-[var(--mnx-text-primary)]">
-                  {ev.note}
-                </div>
-                <div className="text-[12px] text-[var(--mnx-text-muted)]">
-                  {ev.actor} · {ev.action}
-                </div>
-              </div>
-              <span className="font-mono text-[12px] tabular-nums text-[var(--mnx-text-muted)]">
-                {ev.timestampIso.slice(11, 16)}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    <RiskCalendarView
+      state={state}
+      onNavigateWorkspace={onNavigateWorkspace}
+    />
   );
 }

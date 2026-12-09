@@ -6,8 +6,20 @@ import {
   FIXED_SIMULATION_CLOCK_ISO,
   SIGNATURE_DELIVERY_DEADLINE_MINUTES,
 } from "../../data/simulated-network";
+import { deriveCalendarEvents } from "../calendar";
+import { answerCopilotDeterministically } from "../copilot";
 import { buildDecisionContext } from "../decision-context";
 import { analyzeMedicineExpiry } from "../expiry";
+import {
+  addMedicineWithInitialStock,
+  receiveMedicineBatch,
+} from "../inventory-mutations";
+import { deriveOperationalNotifications } from "../notifications";
+import {
+  buildMedicinePassportRecord,
+  buildPassportUrl,
+  getMedicineConsumptionLabel,
+} from "../passport";
 import { calculateProcurementRecommendation } from "../procurement";
 import {
   areMedicinesCompatible,
@@ -22,6 +34,7 @@ import {
   createTransferProposal,
   dispatchTransfer,
   getTotalNetworkInventoryForMedicine,
+  getTransferNextActionLabel,
   reconcileTransfer,
   rejectTransfer,
   reserveTransferStock,
@@ -736,5 +749,253 @@ describe("MEDNEXUS Core Supply-Chain Intelligence Engine", () => {
     assert.equal(ctx.approvalRequired, true);
     assert.ok(ctx.deterministicExplanation.includes("Hospital B — Nerul"));
     assert.ok(ctx.deterministicExplanation.includes("simulated"));
+  });
+
+  it("14. adds a valid medicine, creates an audit event, and avoids fake consumption history", () => {
+    const state = createInitialSimulationState();
+    const added = addMedicineWithInitialStock({
+      state,
+      name: "Meropenem",
+      skuCode: "SKU-MERO-1G",
+      strength: "1 g",
+      formulation: "IV Powder for Injection",
+      unit: "vial",
+      category: "Antibiotic",
+      storageRequirement: "ambient",
+      facilityId: "hosp-a-vashi",
+      safetyStockUnits: 12,
+      immediateRequirementUnits: 12,
+      initialQuantity: 30,
+      lotNumber: "LOT-MERO-01",
+      expiryDateIso: "2027-06-15",
+      actor: "Pharmacy Manager",
+    });
+
+    assert.equal(added.ok, true);
+    if (!added.ok) return;
+
+    assert.equal(added.auditEvent.action, "MEDICINE_ADDED");
+    assert.equal(added.batch?.quantity, 30);
+
+    const passport = buildMedicinePassportRecord({
+      state: added.state,
+      medicineId: added.medicine.id,
+      facilityId: "hosp-a-vashi",
+    });
+    assert.ok(passport);
+    assert.equal(passport.stockout.usableUnreservedUnits, 30);
+    assert.equal(passport.stockout.hasConsumptionHistory, false);
+    assert.equal(
+      getMedicineConsumptionLabel(passport.operationalHistory.consumptionHistory),
+      "Insufficient consumption history"
+    );
+  });
+
+  it("15. rejects negative inventory quantities, invalid expiry dates, and duplicate medicine identities", () => {
+    const state = createInitialSimulationState();
+
+    const negativeQty = addMedicineWithInitialStock({
+      state,
+      name: "Cefotaxime",
+      skuCode: "SKU-CEFO-1G",
+      strength: "1 g",
+      formulation: "IV Vial",
+      unit: "vial",
+      storageRequirement: "ambient",
+      facilityId: "hosp-a-vashi",
+      safetyStockUnits: 10,
+      initialQuantity: -5,
+      lotNumber: "LOT-BAD-1",
+      expiryDateIso: "2027-03-01",
+      actor: "Tester",
+    });
+    assert.equal(negativeQty.ok, false);
+    if (!negativeQty.ok) {
+      assert.equal(negativeQty.code, "VALIDATION_ERROR");
+    }
+
+    const dupSku = addMedicineWithInitialStock({
+      state,
+      name: "Duplicate Norepinephrine",
+      skuCode: "MED-X-001",
+      strength: "9 mg / 9 mL",
+      formulation: "Concentrate for IV Infusion",
+      unit: "vial",
+      storageRequirement: "ambient",
+      facilityId: "hosp-a-vashi",
+      safetyStockUnits: 10,
+      actor: "Tester",
+    });
+    assert.equal(dupSku.ok, false);
+    if (!dupSku.ok) {
+      assert.equal(dupSku.code, "DUPLICATE_MEDICINE");
+    }
+
+    const dupIdentity = addMedicineWithInitialStock({
+      state,
+      name: "Medicine X (Norepinephrine)",
+      skuCode: "SKU-BRAND-NEW-NOR",
+      strength: "4 mg / 4 mL",
+      formulation: "Concentrate for IV Infusion",
+      unit: "vial",
+      storageRequirement: "ambient",
+      facilityId: "hosp-a-vashi",
+      safetyStockUnits: 10,
+      actor: "Tester",
+    });
+    assert.equal(dupIdentity.ok, false);
+    if (!dupIdentity.ok) {
+      assert.equal(dupIdentity.code, "DUPLICATE_MEDICINE");
+    }
+
+    const expiredInitial = addMedicineWithInitialStock({
+      state,
+      name: "Expired Test Drug",
+      skuCode: "SKU-EXPIRED-01",
+      strength: "50 mg",
+      formulation: "Tablet",
+      unit: "tablet",
+      storageRequirement: "ambient",
+      facilityId: "hosp-a-vashi",
+      safetyStockUnits: 10,
+      initialQuantity: 20,
+      lotNumber: "LOT-EXP-99",
+      expiryDateIso: "2020-01-01",
+      actor: "Tester",
+    });
+    assert.equal(expiredInitial.ok, false);
+    if (!expiredInitial.ok) {
+      assert.equal(expiredInitial.code, "VALIDATION_ERROR");
+    }
+  });
+
+  it("16. receives a valid new batch, updates dependent stockout/passport counts, and rejects duplicate batches", () => {
+    const state = createInitialSimulationState();
+    const received = receiveMedicineBatch({
+      state,
+      medicineId: "med-x",
+      facilityId: "hosp-a-vashi",
+      lotNumber: "NOR-VSH-NEW-99",
+      quantity: 45,
+      expiryDateIso: "2027-09-01",
+      supplierReference: "PO-2026-88",
+      actor: "Receiving Desk",
+    });
+
+    assert.equal(received.ok, true);
+    if (!received.ok) return;
+
+    assert.equal(received.auditEvent.action, "STOCK_RECEIVED");
+
+    const updatedPassport = buildMedicinePassportRecord({
+      state: received.state,
+      medicineId: "med-x",
+      facilityId: "hosp-a-vashi",
+    });
+    assert.ok(updatedPassport);
+    assert.equal(updatedPassport.stockout.usableUnreservedUnits, 55);
+    assert.equal(updatedPassport.stockout.immediateDeficitUnits, 0);
+
+    const dupBatch = receiveMedicineBatch({
+      state: received.state,
+      medicineId: "med-x",
+      facilityId: "hosp-a-vashi",
+      lotNumber: "NOR-VSH-NEW-99",
+      quantity: 10,
+      expiryDateIso: "2027-09-01",
+      actor: "Receiving Desk",
+    });
+    assert.equal(dupBatch.ok, false);
+    if (!dupBatch.ok) {
+      assert.equal(dupBatch.code, "DUPLICATE_BATCH");
+    }
+  });
+
+  it("17. resolves Medicine Passport records and builds safe local vs deployed QR URLs", () => {
+    const state = createInitialSimulationState();
+    const passport = buildMedicinePassportRecord({
+      state,
+      medicineId: "med-x",
+      facilityId: "hosp-a-vashi",
+    });
+    assert.ok(passport);
+    assert.equal(passport.identity.id, "med-x");
+    assert.equal(passport.networkAvailability.length, 5);
+
+    const unknown = buildMedicinePassportRecord({
+      state,
+      medicineId: "med-does-not-exist",
+    });
+    assert.equal(unknown, null);
+
+    const localUrl = buildPassportUrl({
+      baseUrl: "http://localhost:3000",
+      medicineId: "med-x",
+      facilityId: "hosp-a-vashi",
+    });
+    assert.equal(localUrl.path, "/passport/med-x?facility=hosp-a-vashi");
+    assert.equal(localUrl.fullUrl, "http://localhost:3000/passport/med-x?facility=hosp-a-vashi");
+    assert.equal(localUrl.isLocalhost, true);
+
+    const deployedUrl = buildPassportUrl({
+      baseUrl: "https://mednexus.example.org/",
+      medicineId: "med-x",
+      facilityId: "hosp-b-nerul",
+    });
+    assert.equal(deployedUrl.fullUrl, "https://mednexus.example.org/passport/med-x?facility=hosp-b-nerul");
+    assert.equal(deployedUrl.isLocalhost, false);
+  });
+
+  it("18. deduplicates proactive notifications and derives scheduled vs predicted calendar events", () => {
+    const state = createInitialSimulationState();
+    const notifications = deriveOperationalNotifications({
+      state,
+      sosActive: true,
+      activeFacilityId: "hosp-a-vashi",
+      activeMedicineId: "med-x",
+    });
+    const ids = notifications.map((n) => n.id);
+    assert.equal(new Set(ids).size, ids.length);
+    assert.ok(notifications.some((n) => n.severity === "critical"));
+
+    const calendarEvents = deriveCalendarEvents(state);
+    assert.ok(calendarEvents.length > 0);
+    assert.ok(calendarEvents.some((e) => e.scheduleKind === "predicted"));
+    assert.ok(calendarEvents.some((e) => e.scheduleKind === "scheduled"));
+  });
+
+  it("19. returns deterministic Copilot operational answers and refuses clinical/out-of-scope prompts", () => {
+    const state = createInitialSimulationState();
+    const ctx = {
+      state,
+      activeFacilityId: "hosp-a-vashi",
+      activeMedicineId: "med-x",
+      deliveryDeadlineMinutes: SIGNATURE_DELIVERY_DEADLINE_MINUTES,
+    } as const;
+
+    const donorReply = answerCopilotDeterministically(
+      ctx,
+      "Why is this hospital the recommended donor?"
+    );
+    assert.equal(donorReply.source, "deterministic_engine");
+    assert.ok(donorReply.answer.includes("Hospital B — Nerul"));
+    assert.ok(donorReply.answer.includes("40"));
+
+    const clinicalReply = answerCopilotDeterministically(
+      ctx,
+      "What patient dosage should I prescribe?"
+    );
+    assert.ok(clinicalReply.answer.includes("cannot provide patient clinical advice"));
+  });
+
+  it("20. maps transfer statuses to accurate non-stale next-action labels", () => {
+    assert.equal(getTransferNextActionLabel("PROPOSED"), "Review and Approve");
+    assert.equal(getTransferNextActionLabel("APPROVED"), "Reserve Stock");
+    assert.equal(getTransferNextActionLabel("RESERVED"), "Dispatch");
+    assert.equal(getTransferNextActionLabel("DISPATCHED"), "Confirm Receipt");
+    assert.equal(getTransferNextActionLabel("RECEIVED"), "Reconcile");
+    assert.equal(getTransferNextActionLabel("RECONCILED"), null);
+    assert.equal(getTransferNextActionLabel("REJECTED"), null);
+    assert.equal(getTransferNextActionLabel("CANCELLED"), null);
   });
 });

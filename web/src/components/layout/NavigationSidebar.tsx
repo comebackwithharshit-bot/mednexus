@@ -7,7 +7,6 @@ import {
   MednexusMark,
   NavModuleIcon,
   PhoneIcon,
-  RefreshIcon,
 } from "../icons/MedicalIcons";
 import type { NavModuleId, ThemeAppearance } from "../types";
 
@@ -26,7 +25,7 @@ interface NavigationSidebarProps {
   readonly mobileOpen: boolean;
   readonly onCloseMobile: () => void;
   readonly onOpenContacts: () => void;
-  readonly onResetSimulation: () => void;
+  readonly onOpenAccount: () => void;
   readonly theme: ThemeAppearance;
   readonly onToggleTheme: () => void;
   readonly items: readonly NavItemConfig[];
@@ -46,7 +45,7 @@ export function NavigationSidebar({
   mobileOpen,
   onCloseMobile,
   onOpenContacts,
-  onResetSimulation,
+  onOpenAccount,
   theme,
   onToggleTheme,
   items,
@@ -66,28 +65,29 @@ export function NavigationSidebar({
     return (
       <div className="flex flex-col justify-between h-full">
         <div className="flex flex-col min-h-0">
-          {/* Brand Header inside Sidebar */}
-          <div className="h-[60px] px-3 border-b border-[var(--mnx-border)] flex items-center justify-between gap-2 shrink-0">
+          {/* Brand Lockup */}
+          <div className="h-[64px] px-3.5 border-b border-[var(--mnx-border)] flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
                 onSelectModule("overview");
                 if (isMobileDrawer) onCloseMobile();
               }}
-              aria-label="MEDNEXUS Network Overview"
+              aria-label="MEDNEXUS Healthcare Supply Intelligence"
+              title="MEDNEXUS — Healthcare Supply Intelligence"
               className="flex items-center gap-2.5 min-w-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
             >
-              <MednexusMark className="w-7 h-7 shrink-0" />
+              <MednexusMark className="w-8 h-8 shrink-0" />
               {showLabel && (
                 <div className="text-left min-w-0">
                   <div
                     translate="no"
-                    className="text-[15px] font-semibold tracking-tight text-[var(--mnx-text-primary)] leading-tight"
+                    className="font-display text-[20px] font-bold tracking-[-0.025em] text-[var(--mnx-text-primary)] leading-none"
                   >
                     MEDNEXUS
                   </div>
-                  <div className="text-[11px] text-[var(--mnx-text-muted)] truncate">
-                    Supply Intelligence
+                  <div className="text-[11px] font-medium text-[var(--mnx-text-muted)] leading-snug mt-0.5 whitespace-nowrap">
+                    Healthcare Supply Intelligence
                   </div>
                 </div>
               )}
@@ -110,10 +110,11 @@ export function NavigationSidebar({
                   collapsed ? "Expand navigation sidebar" : "Collapse navigation sidebar"
                 }
                 aria-expanded={!collapsed}
-                className="h-8 w-8 rounded-md hover:bg-[var(--mnx-surface-secondary)] text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] inline-flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] shrink-0"
+                title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                className="h-7 w-7 rounded-md hover:bg-[var(--mnx-surface-secondary)] text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] inline-flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] shrink-0"
               >
                 <ChevronIcon
-                  className={`w-4 h-4 transition-transform duration-150 ${
+                  className={`w-3.5 h-3.5 transition-transform duration-150 ${
                     collapsed ? "" : "rotate-180"
                   }`}
                 />
@@ -156,27 +157,27 @@ export function NavigationSidebar({
                             onSelectModule(item.id);
                             if (isMobileDrawer) onCloseMobile();
                           }}
-                          className={`w-full min-h-[34px] px-2 py-1.5 rounded-md flex items-center justify-between gap-1.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] ${
+                          className={`w-full min-h-[38px] px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] ${
                             active
                               ? isEmergency
                                 ? "bg-[var(--mnx-critical-soft)] text-[var(--mnx-critical-text)] font-semibold border border-[var(--mnx-critical-border)]"
-                                : "bg-[var(--mnx-primary-soft)] text-[var(--mnx-primary)] font-semibold border border-[var(--mnx-primary-border)]"
+                                : "bg-[var(--mnx-primary-soft)] text-[var(--mnx-accent)] font-semibold border border-[var(--mnx-primary-border)]"
                               : "text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] hover:bg-[var(--mnx-surface-secondary)] border border-transparent font-medium"
                           }`}
                         >
-                          <span className="flex items-center gap-2 min-w-0">
+                          <span className="flex items-center gap-2.5 min-w-0">
                             <NavModuleIcon
                               module={item.id}
-                              className={`w-[17px] h-[17px] shrink-0 ${
+                              className={`w-[18px] h-[18px] shrink-0 ${
                                 active
                                   ? isEmergency
                                     ? "text-[var(--mnx-critical)]"
-                                    : "text-[var(--mnx-primary)]"
+                                    : "text-[var(--mnx-accent)]"
                                   : "text-current"
                               }`}
                             />
                             {showLabel && (
-                              <span className="text-[13.5px] truncate">
+                              <span className="text-[14px] truncate">
                                 {item.label}
                               </span>
                             )}
@@ -186,7 +187,7 @@ export function NavigationSidebar({
                             <span
                               className={`px-1.5 py-0.5 rounded text-[11.5px] font-medium tabular-nums shrink-0 ${
                                 isEmergency && Number(item.badge) > 0
-                                  ? "bg-[var(--mnx-critical)] text-[#FFFFFF]"
+                                  ? "bg-[var(--mnx-danger-bg)] text-[#FFFFFF]"
                                   : "bg-[var(--mnx-surface-secondary)] text-[var(--mnx-text-secondary)]"
                               }`}
                             >
@@ -203,8 +204,8 @@ export function NavigationSidebar({
           </nav>
         </div>
 
-        {/* Bottom Utility & Account Context */}
-        <div className="p-2.5 border-t border-[var(--mnx-border)] space-y-1 shrink-0 bg-[var(--mnx-surface)]">
+        {/* Bottom Facility Contacts & Account Context */}
+        <div className="p-2.5 border-t border-[var(--mnx-border)] space-y-1.5 shrink-0 bg-[var(--mnx-surface)]">
           <button
             type="button"
             onClick={() => {
@@ -219,31 +220,24 @@ export function NavigationSidebar({
             {showLabel && <span className="truncate">Facility Contacts</span>}
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              onResetSimulation();
-              if (isMobileDrawer) onCloseMobile();
-            }}
-            aria-label="Reset Simulation"
-            title="Reset simulated 03:00 AM baseline"
-            className="w-full h-9 px-2.5 rounded-md text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] hover:bg-[var(--mnx-surface-secondary)] flex items-center gap-2.5 text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
-          >
-            <RefreshIcon className="w-4 h-4 shrink-0" />
-            {showLabel && <span className="truncate">Reset Simulation</span>}
-          </button>
-
           {showLabel && (
-            <div className="mt-2 pt-2 border-t border-[var(--mnx-border)] px-2 space-y-1.5">
+            <div className="pt-2 border-t border-[var(--mnx-border)] px-2 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[12.5px] font-medium text-[var(--mnx-text-primary)] truncate">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenAccount();
+                    if (isMobileDrawer) onCloseMobile();
+                  }}
+                  className="text-left min-w-0 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] rounded"
+                >
+                  <div className="text-[13px] font-medium text-[var(--mnx-text-primary)] truncate">
                     Dr. R. Kulkarni
                   </div>
                   <div className="text-[11.5px] text-[var(--mnx-text-muted)] truncate">
-                    Pharmacy Approver · Demo
+                    Pharmacy Lead · Account
                   </div>
-                </div>
+                </button>
                 <button
                   type="button"
                   onClick={onToggleTheme}
@@ -253,7 +247,7 @@ export function NavigationSidebar({
                 </button>
               </div>
               <p className="text-[11px] text-[var(--mnx-text-muted)] leading-snug">
-                Simulated data only. Not connected to live hospital systems.
+                Demo workspace · Demonstration data only.
               </p>
             </div>
           )}
@@ -266,8 +260,8 @@ export function NavigationSidebar({
     <>
       <aside
         aria-label="Primary navigation"
-        className={`hidden md:flex flex-col shrink-0 sticky top-0 h-screen bg-[var(--mnx-surface)] border-r border-[var(--mnx-border)] transition-[width] duration-150 ${
-          collapsed ? "w-[64px]" : "w-[232px]"
+        className={`hidden md:flex flex-col shrink-0 sticky top-0 h-screen bg-[var(--mnx-surface)] border-r border-[var(--mnx-border)] transition-[width] duration-200 ease-out ${
+          collapsed ? "w-[68px]" : "w-[252px]"
         }`}
       >
         {renderSidebarBody(false)}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { DerivedNotification } from "@/domain/notifications";
 import type {
   FacilityId,
   HospitalFacility,
@@ -17,7 +18,6 @@ import {
 } from "../icons/MedicalIcons";
 import type {
   NavModuleId,
-  NotificationItem,
   NotificationSeverityFilter,
   ThemeAppearance,
 } from "../types";
@@ -38,18 +38,19 @@ interface GlobalCommandBarProps {
   readonly activeFacilityId: FacilityId;
   readonly onFacilityChange: (facilityId: FacilityId) => void;
   readonly onSelectMedicine: (medicineId: MedicineId) => void;
-  readonly notifications: readonly NotificationItem[];
+  readonly notifications: readonly DerivedNotification[];
   readonly readNotificationIds: ReadonlySet<string>;
   readonly onMarkNotificationRead: (id: string) => void;
   readonly onMarkAllNotificationsRead: () => void;
-  readonly onNotificationNavigate: (item: NotificationItem) => void;
+  readonly onNotificationNavigate: (item: DerivedNotification) => void;
   readonly sosActive: boolean;
   readonly onTriggerEmergencySos: () => void;
   readonly onOpenMobileNav: () => void;
   readonly onNavigateModule: (module: NavModuleId) => void;
   readonly theme: ThemeAppearance;
   readonly onToggleTheme: () => void;
-  readonly onResetSimulation: () => void;
+  readonly onOpenAccountModal: () => void;
+  readonly onResetDemo: () => void;
 }
 
 export function GlobalCommandBar({
@@ -70,12 +71,14 @@ export function GlobalCommandBar({
   onNavigateModule,
   theme,
   onToggleTheme,
-  onResetSimulation,
+  onOpenAccountModal,
+  onResetDemo,
 }: GlobalCommandBarProps) {
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [highlightedIdx, setHighlightedIdx] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [notifTab, setNotifTab] = useState<"all" | "unread">("all");
   const [notifFilter, setNotifFilter] =
     useState<NotificationSeverityFilter>("all");
   const [profileOpen, setProfileOpen] = useState(false);
@@ -91,9 +94,16 @@ export function GlobalCommandBar({
   );
 
   const filteredNotifications = useMemo(() => {
-    if (notifFilter === "all") return notifications;
-    return notifications.filter((n) => n.severity === notifFilter);
-  }, [notifications, notifFilter]);
+    return notifications.filter((n) => {
+      if (notifTab === "unread" && readNotificationIds.has(n.id)) {
+        return false;
+      }
+      if (notifFilter !== "all" && n.severity !== notifFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [notifications, notifTab, notifFilter, readNotificationIds]);
 
   const searchOptions: readonly SearchOption[] = useMemo(() => {
     const medOpts: SearchOption[] = medicines.map((m) => ({
@@ -181,8 +191,11 @@ export function GlobalCommandBar({
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-[var(--mnx-surface)] border-b border-[var(--mnx-border)] px-3 sm:px-6 h-[60px] flex items-center justify-between gap-3">
-      {/* Left: Mobile Drawer Trigger + Page Context + Facility Selector */}
+    <header
+      aria-label={`${pageTitle} workspace controls`}
+      className="sticky top-0 z-40 bg-[var(--mnx-surface)] border-b border-[var(--mnx-border)] px-3 sm:px-6 h-[64px] flex items-center justify-between gap-3"
+    >
+      {/* Left: Mobile Drawer Trigger + Workspace Scope + Facility Selector */}
       <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
         <button
           type="button"
@@ -193,16 +206,17 @@ export function GlobalCommandBar({
           <MenuIcon className="w-5 h-5" />
         </button>
 
-        <span className="text-[14.5px] font-semibold text-[var(--mnx-text-primary)] truncate">
-          {pageTitle}
+        <span
+          translate="no"
+          className="sm:hidden font-display text-[15px] font-bold tracking-[-0.02em] text-[var(--mnx-text-primary)] whitespace-nowrap"
+        >
+          MEDNEXUS
         </span>
 
-        <div
-          className="hidden sm:block h-4 w-px bg-[var(--mnx-border)]"
-          aria-hidden="true"
-        />
-
-        <div className="hidden sm:flex items-center min-w-0">
+        <div className="hidden sm:flex items-center gap-2.5 min-w-0 shrink-0">
+          <span className="text-[12px] font-medium text-[var(--mnx-text-muted)] whitespace-nowrap hidden xl:inline">
+            Facility context
+          </span>
           <label htmlFor="header-facility-select" className="sr-only">
             Active hospital facility
           </label>
@@ -210,7 +224,7 @@ export function GlobalCommandBar({
             id="header-facility-select"
             value={activeFacilityId}
             onChange={(e) => onFacilityChange(e.target.value)}
-            className="h-9 bg-[var(--mnx-surface-secondary)] text-[var(--mnx-text-primary)] border border-[var(--mnx-border)] rounded-md px-2.5 text-[13.5px] font-medium focus:outline-none focus:ring-2 focus:ring-[var(--mnx-focus)] cursor-pointer max-w-[215px]"
+            className="h-9 bg-[var(--mnx-surface-secondary)] text-[var(--mnx-text-primary)] border border-[var(--mnx-border)] rounded-md px-2.5 text-[13.5px] font-medium focus:outline-none focus:ring-2 focus:ring-[var(--mnx-focus)] cursor-pointer w-[195px] sm:w-[205px]"
           >
             {facilities.map((facility) => (
               <option
@@ -228,7 +242,7 @@ export function GlobalCommandBar({
       {/* Center: Global Search */}
       <div
         ref={searchContainerRef}
-        className="relative hidden lg:block w-[280px] xl:w-[340px] shrink-0"
+        className="relative hidden lg:block flex-1 min-w-[160px] max-w-[300px]"
       >
         <SearchIcon className="w-4 h-4 text-[var(--mnx-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         <label htmlFor="global-search-input" className="sr-only">
@@ -331,9 +345,8 @@ export function GlobalCommandBar({
         )}
       </div>
 
-      {/* Right: Notification Centre + Profile Menu + Prominent Emergency SOS */}
+      {/* Right: Notification Centre + Profile Menu + Emergency SOS */}
       <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-        {/* Notification Centre */}
         <div ref={notifContainerRef} className="relative">
           <button
             type="button"
@@ -347,7 +360,7 @@ export function GlobalCommandBar({
           >
             <BellIcon className="w-4 h-4 text-[var(--mnx-text-secondary)]" />
             {unreadCount > 0 && (
-              <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--mnx-critical)] text-[#FFFFFF] text-[11.5px] font-semibold tabular-nums">
+              <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--mnx-danger-bg)] text-[#FFFFFF] text-[11.5px] font-semibold tabular-nums">
                 {unreadCount}
               </span>
             )}
@@ -357,7 +370,7 @@ export function GlobalCommandBar({
             <div
               role="region"
               aria-label="Notification Centre"
-              className="absolute right-0 top-[46px] w-[340px] sm:w-[420px] bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg z-50 shadow-sm overflow-hidden"
+              className="absolute right-0 top-[46px] w-[340px] sm:w-[430px] bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg z-50 shadow-sm overflow-hidden"
             >
               <div className="px-4 py-3 border-b border-[var(--mnx-border)] flex items-center justify-between gap-2">
                 <div>
@@ -365,7 +378,7 @@ export function GlobalCommandBar({
                     Notification Centre
                   </h2>
                   <p className="text-[12px] text-[var(--mnx-text-muted)]">
-                    {unreadCount} unread · Derived from simulated inventory state
+                    {unreadCount} unread · Deduplicated from live state
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -373,7 +386,7 @@ export function GlobalCommandBar({
                     <button
                       type="button"
                       onClick={onMarkAllNotificationsRead}
-                      className="text-[12px] font-medium text-[var(--mnx-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] rounded"
+                      className="text-[12px] font-medium text-[var(--mnx-accent)] hover:underline"
                     >
                       Mark all read
                     </button>
@@ -382,51 +395,77 @@ export function GlobalCommandBar({
                     type="button"
                     aria-label="Close notifications"
                     onClick={() => setNotifOpen(false)}
-                    className="p-1 rounded text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+                    className="p-1 rounded text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)]"
                   >
                     <CloseIcon className="w-4 h-4" />
                   </button>
                 </div>
               </div>
 
-              {/* Filter Bar */}
-              <div
-                role="tablist"
-                aria-label="Filter notifications by severity"
-                className="px-3 py-2 bg-[var(--mnx-surface-secondary)] border-b border-[var(--mnx-border)] flex items-center gap-1"
-              >
-                {(
-                  [
-                    { id: "all", label: "All" },
-                    { id: "critical", label: "Critical" },
-                    { id: "warning", label: "Warning" },
-                    { id: "info", label: "Informational" },
-                  ] as const
-                ).map((tab) => (
+              {/* All / Unread + Severity Filters */}
+              <div className="px-3 py-2 bg-[var(--mnx-surface-secondary)] border-b border-[var(--mnx-border)] flex flex-wrap items-center justify-between gap-2">
+                <div role="tablist" aria-label="Read filter" className="flex items-center gap-1">
                   <button
-                    key={tab.id}
                     role="tab"
                     type="button"
-                    aria-selected={notifFilter === tab.id}
-                    onClick={() => setNotifFilter(tab.id)}
-                    className={`px-2.5 py-1 rounded text-[12px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] ${
-                      notifFilter === tab.id
+                    aria-selected={notifTab === "all"}
+                    onClick={() => setNotifTab("all")}
+                    className={`px-2 py-0.5 rounded text-[12px] font-medium ${
+                      notifTab === "all"
                         ? "bg-[var(--mnx-surface)] text-[var(--mnx-text-primary)] border border-[var(--mnx-border)]"
-                        : "text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] border border-transparent"
+                        : "text-[var(--mnx-text-secondary)]"
                     }`}
                   >
-                    {tab.label}
+                    All ({notifications.length})
                   </button>
-                ))}
+                  <button
+                    role="tab"
+                    type="button"
+                    aria-selected={notifTab === "unread"}
+                    onClick={() => setNotifTab("unread")}
+                    className={`px-2 py-0.5 rounded text-[12px] font-medium ${
+                      notifTab === "unread"
+                        ? "bg-[var(--mnx-surface)] text-[var(--mnx-text-primary)] border border-[var(--mnx-border)]"
+                        : "text-[var(--mnx-text-secondary)]"
+                    }`}
+                  >
+                    Unread ({unreadCount})
+                  </button>
+                </div>
+
+                <div role="group" aria-label="Severity filter" className="flex items-center gap-1">
+                  {(
+                    [
+                      { id: "all", label: "All" },
+                      { id: "critical", label: "Critical" },
+                      { id: "warning", label: "Warning" },
+                      { id: "info", label: "Info" },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      aria-pressed={notifFilter === tab.id}
+                      onClick={() => setNotifFilter(tab.id)}
+                      className={`px-2 py-0.5 rounded text-[11.5px] font-medium ${
+                        notifFilter === tab.id
+                          ? "bg-[var(--mnx-primary)] text-[var(--mnx-on-primary)]"
+                          : "text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)]"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {filteredNotifications.length === 0 ? (
                 <div className="p-6 text-center space-y-1">
                   <div className="text-[13.5px] font-medium text-[var(--mnx-text-primary)]">
-                    No notifications in this category
+                    No notifications match this filter
                   </div>
                   <p className="text-[12.5px] text-[var(--mnx-text-muted)]">
-                    Switch filter or check back as simulated inventory conditions change.
+                    Switch to All or check back as inventory changes.
                   </p>
                 </div>
               ) : (
@@ -442,10 +481,8 @@ export function GlobalCommandBar({
                     return (
                       <li
                         key={item.id}
-                        className={`p-3.5 transition-colors duration-150 ${
-                          isRead
-                            ? "bg-[var(--mnx-surface)] opacity-75"
-                            : "bg-[var(--mnx-surface)]"
+                        className={`p-3.5 transition-colors duration-150 bg-[var(--mnx-surface)] ${
+                          isRead ? "opacity-75" : ""
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2 mb-1">
@@ -466,6 +503,7 @@ export function GlobalCommandBar({
                         </div>
                         <div className="text-[12px] font-medium text-[var(--mnx-text-secondary)] mb-0.5">
                           {item.facilityName}
+                          {item.medicineName ? ` · ${item.medicineName}` : ""}
                         </div>
                         <p className="text-[12.5px] text-[var(--mnx-text-secondary)] mb-2">
                           {item.detail}
@@ -478,15 +516,15 @@ export function GlobalCommandBar({
                               onNotificationNavigate(item);
                               setNotifOpen(false);
                             }}
-                            className="text-[12.5px] font-medium text-[var(--mnx-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] rounded"
+                            className="text-[12.5px] font-medium text-[var(--mnx-accent)] hover:underline"
                           >
-                            {item.actionLabel}
+                            {item.recommendedAction}
                           </button>
                           {!isRead && (
                             <button
                               type="button"
                               onClick={() => onMarkNotificationRead(item.id)}
-                              className="text-[12px] text-[var(--mnx-text-muted)] hover:text-[var(--mnx-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] rounded"
+                              className="text-[12px] text-[var(--mnx-text-muted)] hover:text-[var(--mnx-text-primary)]"
                             >
                               Mark as read
                             </button>
@@ -505,7 +543,7 @@ export function GlobalCommandBar({
         <div ref={profileContainerRef} className="relative">
           <button
             type="button"
-            aria-label="Account and simulation profile menu"
+            aria-label="Account and demo workspace menu"
             aria-expanded={profileOpen}
             onClick={() => {
               setProfileOpen((o) => !o);
@@ -523,14 +561,14 @@ export function GlobalCommandBar({
             <div
               role="region"
               aria-label="Account context and settings"
-              className="absolute right-0 top-[46px] w-[280px] bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg z-50 p-3.5 space-y-3 shadow-sm"
+              className="absolute right-0 top-[46px] w-[290px] bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg z-50 p-4 space-y-3 shadow-sm"
             >
               <div className="pb-2.5 border-b border-[var(--mnx-border)]">
                 <div className="text-[14px] font-semibold text-[var(--mnx-text-primary)]">
                   Dr. R. Kulkarni
                 </div>
                 <div className="text-[12.5px] text-[var(--mnx-text-secondary)]">
-                  Authorized Pharmacy Lead (Simulated Role)
+                  Pharmacy Lead · Demo workspace
                 </div>
               </div>
 
@@ -541,40 +579,42 @@ export function GlobalCommandBar({
                 <button
                   type="button"
                   onClick={onToggleTheme}
-                  className="px-2.5 py-1 rounded-md border border-[var(--mnx-border)] bg-[var(--mnx-surface-secondary)] text-[12.5px] font-medium text-[var(--mnx-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+                  className="px-2.5 py-1 rounded-md border border-[var(--mnx-border)] bg-[var(--mnx-surface-secondary)] text-[12.5px] font-medium text-[var(--mnx-text-primary)]"
                 >
                   {theme === "light" ? "Switch to Dark" : "Switch to Light"}
                 </button>
               </div>
 
-              <div className="flex items-center justify-between gap-2 text-[13px]">
-                <span className="text-[var(--mnx-text-secondary)]">
-                  Simulation Clock
-                </span>
-                <span className="font-mono text-[12px] tabular-nums text-[var(--mnx-text-primary)]">
-                  03:00 AM
-                </span>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenAccountModal();
+                  setProfileOpen(false);
+                }}
+                className="w-full h-9 rounded-md border border-[var(--mnx-border)] bg-[var(--mnx-surface-secondary)] hover:bg-[var(--mnx-surface-hover)] text-[13px] font-medium text-[var(--mnx-text-primary)]"
+              >
+                Manager Sign-In &amp; Roles
+              </button>
 
               <button
                 type="button"
                 onClick={() => {
-                  onResetSimulation();
+                  onResetDemo();
                   setProfileOpen(false);
                 }}
-                className="w-full h-9 rounded-md border border-[var(--mnx-border)] bg-[var(--mnx-surface-secondary)] hover:bg-[var(--mnx-surface-hover)] text-[13px] font-medium text-[var(--mnx-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+                className="w-full h-9 rounded-md border border-[var(--mnx-border)] bg-[var(--mnx-surface)] hover:bg-[var(--mnx-surface-secondary)] text-[12.5px] font-medium text-[var(--mnx-text-secondary)]"
               >
-                Reset 03:00 AM Scenario
+                Restore Initial Demo Data
               </button>
 
               <p className="text-[11.5px] text-[var(--mnx-text-muted)] pt-1 border-t border-[var(--mnx-border)]">
-                Demo environment using simulated hospital data. No live external telemetry or production authentication.
+                Demonstration data only. Local browser state; not connected to real hospital systems.
               </p>
             </div>
           )}
         </div>
 
-        {/* Prominent Emergency SOS Action */}
+        {/* Emergency SOS Button */}
         <button
           type="button"
           onClick={onTriggerEmergencySos}
@@ -582,13 +622,11 @@ export function GlobalCommandBar({
           className={`min-h-[42px] px-2.5 sm:px-3.5 rounded-md font-medium text-[13.5px] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] shrink-0 ${
             sosActive
               ? "bg-[var(--mnx-critical-soft)] border border-[var(--mnx-critical)] text-[var(--mnx-critical-text)] hover:opacity-90"
-              : "bg-[var(--mnx-critical)] hover:bg-[var(--mnx-critical-hover)] text-[#FFFFFF]"
+              : "bg-[var(--mnx-danger-bg)] hover:bg-[var(--mnx-danger-hover)] text-[#FFFFFF]"
           }`}
         >
           <WarningIcon className="w-4 h-4 shrink-0" />
-          <span className="sm:hidden whitespace-nowrap">
-            {sosActive ? "SOS" : "SOS"}
-          </span>
+          <span className="sm:hidden whitespace-nowrap">SOS</span>
           <span className="hidden sm:inline whitespace-nowrap">
             {sosActive ? "SOS Active" : "Emergency SOS"}
           </span>

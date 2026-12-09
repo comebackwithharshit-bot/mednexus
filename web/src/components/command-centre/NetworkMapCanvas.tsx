@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
 import type {
   DonorCandidateEvaluation,
   FacilityId,
@@ -11,7 +13,7 @@ import type {
   StockoutRiskAssessment,
   TransferProposal,
 } from "@/domain/types";
-import type { NodeFilterMode } from "../types";
+import type { NodeFilterMode, ThemeAppearance } from "../types";
 
 interface FacilityMapPoint {
   readonly x: number;
@@ -74,7 +76,10 @@ interface NetworkMapCanvasProps {
   readonly onSelectFacility: (facilityId: FacilityId) => void;
   readonly activeTransfer: TransferProposal | null;
   readonly facilityUsableMap: Readonly<Record<FacilityId, number>>;
-  readonly onOpenFacilityDetails?: (facilityId: FacilityId) => void;
+  readonly theme?: ThemeAppearance;
+  readonly onViewInventory?: (facilityId: FacilityId, medicineId: MedicineId) => void;
+  readonly onViewFacility?: (facilityId: FacilityId) => void;
+  readonly onReviewTransfer?: (donorId: FacilityId) => void;
   readonly heightClass?: string;
 }
 
@@ -86,6 +91,18 @@ function getArcPath(from: FacilityMapPoint, to: FacilityMapPoint): string {
   const ctrlX = midX - dy * 0.16;
   const ctrlY = midY + dx * 0.16;
   return `M${from.x},${from.y} Q${Math.round(ctrlX)},${Math.round(ctrlY)} ${to.x},${to.y}`;
+}
+
+function checkWebGlAvailable(): boolean {
+  if (typeof document === "undefined") return false;
+  try {
+    const canvas = document.createElement("canvas");
+    return Boolean(
+      canvas.getContext("webgl2") || canvas.getContext("webgl")
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function NetworkMapCanvas({
@@ -100,17 +117,32 @@ export function NetworkMapCanvas({
   onSelectFacility,
   activeTransfer,
   facilityUsableMap,
-  onOpenFacilityDetails,
-  heightClass = "h-[380px] lg:h-[430px]",
+  theme = "light",
+  onViewInventory,
+  onViewFacility,
+  onReviewTransfer,
+  heightClass = "h-[340px] sm:h-[380px] lg:h-[430px]",
 }: NetworkMapCanvasProps) {
   const [nodeFilter, setNodeFilter] = useState<NodeFilterMode>("all");
-  const [viewMode, setViewMode] = useState<"map" | "list">("map");
+  // Initialize deterministically on SSR and client to prevent hydration mismatches
+  const [viewMode, setViewMode] = useState<"geo" | "schematic" | "list">("geo");
+  const [geoFallbackNotice, setGeoFallbackNotice] = useState<string | null>(
+    null
+  );
+  const [isPerspective, setIsPerspective] = useState<boolean>(false);
   const [zoomLevel, setZoomLevel] = useState<number>(1);
 
-  const candidateByFacility = new Map<FacilityId, DonorCandidateEvaluation>();
-  for (const c of redistribution.rankedCandidates) {
-    candidateByFacility.set(c.donorFacility.id, c);
-  }
+  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapInstanceRef = useRef<maplibregl.Map | null>(null);
+  const markersRef = useRef<maplibregl.Marker[]>([]);
+
+  const candidateByFacility = useMemo(() => {
+    const map = new Map<FacilityId, DonorCandidateEvaluation>();
+    for (const c of redistribution.rankedCandidates) {
+      map.set(c.donorFacility.id, c);
+    }
+    return map;
+  }, [redistribution.rankedCandidates]);
 
   const eligibleCount = redistribution.rankedCandidates.filter(
     (c) => c.eligible
@@ -130,7 +162,311 @@ export function NetworkMapCanvas({
     ? FACILITY_COORDS[selectedDonorCandidate.donorFacility.id] ?? null
     : null;
 
-  // Compute SVG viewBox centered around recipient/corridor when zoomed in
+  const inspectedFacilityId =
+    selectedFacilityId ??
+    redistribution.recommendedDonor?.donorFacility.id ??
+    recipientFacilityId;
+  const inspectedFacility = facilities.find(
+    (f) => f.id === inspectedFacilityId
+  );
+  const inspectedCandidate = candidateByFacility.get(inspectedFacilityId);
+  const inspectedIsRecipient = inspectedFacilityId === recipientFacilityId;
+
+  // Initialize MapLibre GL JS when in "geo" mode with static Next.js public worker
+  useEffect(() => {
+    if (viewMode !== "geo" || !mapContainerRef.current) return;
+    if (!checkWebGlAvailable()) {
+      const raf = window.requestAnimationFrame(() => {
+        setGeoFallbackNotice(
+          "Network schematic mode active · WebGL acceleration unavailable."
+        );
+        setViewMode("schematic");
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }
+
+    maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
+
+    const map = new maplibregl.Map({
+      container: mapContainerRef.current,
+      style: {
+        version: 8,
+        sources: {
+          "osm-raster": {
+            type: "raster",
+            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+            tileSize: 256,
+            attribution:
+              "&copy; <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noreferrer'>OpenStreetMap contributors</a>",
+          },
+        },
+        layers: [
+          {
+            id: "osm-tiles",
+            type: "raster",
+            source: "osm-raster",
+            paint: {
+              "raster-saturation": theme === "dark" ? -0.68 : -0.3,
+              "raster-brightness-max": theme === "dark" ? 0.42 : 1,
+              "raster-contrast": theme === "dark" ? 0.22 : 0.04,
+            },
+          },
+        ],
+      },
+      center: [73.018, 19.076],
+      zoom: 11.4,
+      attributionControl: false,
+    });
+
+    map.addControl(
+      new maplibregl.AttributionControl({ compact: true }),
+      "bottom-right"
+    );
+
+    let tileFailed = false;
+    map.on("error", () => {
+      if (!tileFailed) {
+        tileFailed = true;
+        setGeoFallbackNotice(
+          "Network schematic mode active · External map tiles unreachable offline."
+        );
+        setViewMode("schematic");
+      }
+    });
+
+    map.on("load", () => {
+      const bounds = new maplibregl.LngLatBounds();
+      for (const f of facilities) {
+        bounds.extend([
+          f.coordinates.simulatedLng,
+          f.coordinates.simulatedLat,
+        ]);
+      }
+      if (!bounds.isEmpty()) {
+        map.fitBounds(bounds, {
+          padding: { top: 58, bottom: 42, left: 60, right: 120 },
+          duration: 0,
+          maxZoom: 12.1,
+        });
+      }
+      if (map.getSource("transfer-corridor")) return;
+      map.addSource("transfer-corridor", {
+        type: "geojson",
+        data: {
+          type: "FeatureCollection",
+          features: [],
+        },
+      });
+      map.addLayer({
+        id: "transfer-corridor-halo",
+        type: "line",
+        source: "transfer-corridor",
+        paint: {
+          "line-color": theme === "dark" ? "#83C5AC" : "#174E49",
+          "line-width": 7,
+          "line-opacity": 0.2,
+        },
+      });
+      map.addLayer({
+        id: "transfer-corridor-line",
+        type: "line",
+        source: "transfer-corridor",
+        paint: {
+          "line-color": theme === "dark" ? "#83C5AC" : "#174E49",
+          "line-width": 3.25,
+          "line-dasharray": [2, 1.5],
+        },
+      });
+    });
+
+    mapInstanceRef.current = map;
+
+    return () => {
+      markersRef.current.forEach((m) => m.remove());
+      markersRef.current = [];
+      map.remove();
+      mapInstanceRef.current = null;
+    };
+  }, [viewMode, theme, facilities]);
+
+  // Synchronize MapLibre markers & corridor GeoJSON when data/selection changes
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || viewMode !== "geo") return;
+
+    markersRef.current.forEach((m) => m.remove());
+    markersRef.current = [];
+
+    for (const fac of facilities) {
+      const isRecipient = fac.id === recipientFacilityId;
+      const cand = candidateByFacility.get(fac.id);
+      const isSelected = fac.id === inspectedFacilityId;
+      const dimmed =
+        (nodeFilter === "donors" && (isRecipient || !cand?.eligible)) ||
+        (nodeFilter === "shortage" && !isRecipient);
+
+      let color = "#647480";
+      let badge = `${facilityUsableMap[fac.id] ?? 0} avail.`;
+      if (isRecipient) {
+        color =
+          recipientAssessment.immediateDeficitUnits > 0 ? "#B42318" : "#26734D";
+        badge =
+          recipientAssessment.immediateDeficitUnits > 0
+            ? `Need ${recipientAssessment.immediateDeficitUnits} more`
+            : `${facilityUsableMap[fac.id] ?? 0} avail.`;
+      } else if (cand) {
+        if (cand.fulfillmentTier === "full") {
+          color = "#26734D";
+          badge = `${cand.eligibleTransferableUnits} to transfer · ${cand.totalSimulatedArrivalMinutes}m`;
+        } else if (cand.fulfillmentTier === "partial") {
+          color = "#986415";
+          badge = `${cand.eligibleTransferableUnits} partial · ${cand.totalSimulatedArrivalMinutes}m`;
+        } else {
+          badge = "Unavailable";
+        }
+      }
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute("aria-label", `${fac.name}: ${badge}`);
+      btn.style.opacity = dimmed ? "0.35" : "1";
+      btn.className =
+        "flex items-center gap-2 px-2.5 py-1.5 rounded-md border text-left transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]";
+      btn.style.backgroundColor = "var(--mnx-surface)";
+      btn.style.borderColor = isSelected ? "var(--mnx-accent)" : color;
+      btn.style.borderWidth = isSelected ? "2px" : "1.5px";
+      btn.style.boxShadow = isSelected
+        ? "0 0 0 4px rgba(23, 78, 73, 0.18), var(--mnx-shadow-lg)"
+        : "var(--mnx-shadow-md)";
+      btn.style.transform = isSelected ? "translateY(-2px)" : "translateY(0)";
+      btn.style.zIndex = isSelected ? "10" : "1";
+      btn.innerHTML = `<span style="width:22px;height:22px;border-radius:5px;background:${color}18;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;"><svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="${color}" stroke-width="1.8" aria-hidden="true"><path d="M4 17V5a1.5 1.5 0 011.5-1.5h9A1.5 1.5 0 0116 5v12"/><path d="M2.5 17h15"/><path d="M10 6.5v3.5M8.25 8.25h3.5"/></svg></span><span style="display:flex;flex-direction:column;line-height:1.2;"><span style="font-size:11.5px;font-weight:600;color:var(--mnx-text-primary);white-space:nowrap;">${fac.name.replace("Hospital ", "Hosp. ")}</span><span style="font-size:10.5px;color:${color};font-weight:500;white-space:nowrap;">${badge}</span></span>`;
+      btn.addEventListener("click", () => onSelectFacility(fac.id));
+
+      const anchor = fac.id === "hosp-a-vashi" ? "right" : "bottom";
+      const offset: [number, number] =
+        fac.id === "hosp-a-vashi" ? [-10, 0] : [0, -4];
+
+      const marker = new maplibregl.Marker({ element: btn, anchor, offset })
+        .setLngLat([
+          fac.coordinates.simulatedLng,
+          fac.coordinates.simulatedLat,
+        ])
+        .addTo(map);
+      markersRef.current.push(marker);
+    }
+
+    const updateCorridor = () => {
+      const src = map.getSource("transfer-corridor") as
+        | maplibregl.GeoJSONSource
+        | undefined;
+      if (!src) return;
+      const recipientFac = facilities.find((f) => f.id === recipientFacilityId);
+      if (
+        recipientFac &&
+        selectedDonorCandidate &&
+        selectedDonorCandidate.eligible
+      ) {
+        src.setData({
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              properties: {},
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [
+                    selectedDonorCandidate.donorFacility.coordinates
+                      .simulatedLng,
+                    selectedDonorCandidate.donorFacility.coordinates
+                      .simulatedLat,
+                  ],
+                  [
+                    recipientFac.coordinates.simulatedLng,
+                    recipientFac.coordinates.simulatedLat,
+                  ],
+                ],
+              },
+            },
+          ],
+        });
+      } else {
+        src.setData({ type: "FeatureCollection", features: [] });
+      }
+    };
+
+    if (map.isStyleLoaded()) {
+      updateCorridor();
+    } else {
+      map.once("load", updateCorridor);
+    }
+  }, [
+    viewMode,
+    facilities,
+    recipientFacilityId,
+    recipientAssessment,
+    candidateByFacility,
+    inspectedFacilityId,
+    nodeFilter,
+    facilityUsableMap,
+    selectedDonorCandidate,
+    onSelectFacility,
+  ]);
+
+  const handleZoomIn = () => {
+    if (viewMode === "geo" && mapInstanceRef.current) {
+      mapInstanceRef.current.zoomIn({ duration: 180 });
+    } else {
+      setZoomLevel((z) => Math.min(1.5, Number((z + 0.25).toFixed(2))));
+    }
+  };
+
+  const handleZoomOut = () => {
+    if (viewMode === "geo" && mapInstanceRef.current) {
+      mapInstanceRef.current.zoomOut({ duration: 180 });
+    } else {
+      setZoomLevel((z) => Math.max(1, Number((z - 0.25).toFixed(2))));
+    }
+  };
+
+  const handleTogglePerspective = () => {
+    const next = !isPerspective;
+    setIsPerspective(next);
+    if (mapInstanceRef.current) {
+      const reduced =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      mapInstanceRef.current.easeTo({
+        pitch: next ? 38 : 0,
+        bearing: next ? -12 : 0,
+        duration: reduced ? 0 : 220,
+      });
+    }
+  };
+
+  const handleFitNetwork = () => {
+    if (viewMode === "geo" && mapInstanceRef.current) {
+      const bounds = new maplibregl.LngLatBounds();
+      for (const f of facilities) {
+        bounds.extend([
+          f.coordinates.simulatedLng,
+          f.coordinates.simulatedLat,
+        ]);
+      }
+      mapInstanceRef.current.fitBounds(bounds, {
+        padding: { top: 64, bottom: 44, left: 68, right: 120 },
+        duration: 200,
+        maxZoom: 12.1,
+        pitch: isPerspective ? 38 : 0,
+        bearing: isPerspective ? -12 : 0,
+      });
+    } else {
+      setZoomLevel(1);
+    }
+  };
+
+  // Compute SVG viewBox centered around active/selected node when zoomed in
   const vbWidth = Math.round(BASE_W / zoomLevel);
   const vbHeight = Math.round(BASE_H / zoomLevel);
   const focusX = selectedFacilityId
@@ -148,22 +484,12 @@ export function NetworkMapCanvas({
     Math.min(BASE_H - vbHeight, Math.round(focusY - vbHeight / 2))
   );
 
-  const inspectedFacilityId =
-    selectedFacilityId ??
-    redistribution.recommendedDonor?.donorFacility.id ??
-    recipientFacilityId;
-  const inspectedFacility = facilities.find(
-    (f) => f.id === inspectedFacilityId
-  );
-  const inspectedCandidate = candidateByFacility.get(inspectedFacilityId);
-  const inspectedIsRecipient = inspectedFacilityId === recipientFacilityId;
-
   return (
     <section
       aria-label="Navi Mumbai hospital network visualization"
       className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-hidden flex flex-col"
     >
-      {/* Clean Map Toolbar */}
+      {/* Toolbar */}
       <div className="px-4 py-3 border-b border-[var(--mnx-border)] flex flex-wrap items-center justify-between gap-2.5 bg-[var(--mnx-surface)]">
         <div className="flex flex-wrap items-center gap-2">
           <div>
@@ -222,8 +548,8 @@ export function NetworkMapCanvas({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {viewMode === "map" && (
+        <div className="flex flex-wrap items-center gap-2">
+          {viewMode !== "list" && (
             <div
               role="group"
               aria-label="Map zoom controls"
@@ -232,47 +558,70 @@ export function NetworkMapCanvas({
               <button
                 type="button"
                 aria-label="Zoom out"
-                disabled={zoomLevel <= 1}
-                onClick={() =>
-                  setZoomLevel((z) => Math.max(1, Number((z - 0.25).toFixed(2))))
-                }
-                className="h-7 w-7 rounded text-[14px] font-medium text-[var(--mnx-text-primary)] hover:bg-[var(--mnx-surface)] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+                onClick={handleZoomOut}
+                className="h-7 w-7 rounded text-[14px] font-medium text-[var(--mnx-text-primary)] hover:bg-[var(--mnx-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
               >
                 −
               </button>
               <button
                 type="button"
                 aria-label="Zoom in"
-                disabled={zoomLevel >= 1.5}
-                onClick={() =>
-                  setZoomLevel((z) => Math.min(1.5, Number((z + 0.25).toFixed(2))))
-                }
-                className="h-7 w-7 rounded text-[14px] font-medium text-[var(--mnx-text-primary)] hover:bg-[var(--mnx-surface)] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+                onClick={handleZoomIn}
+                className="h-7 w-7 rounded text-[14px] font-medium text-[var(--mnx-text-primary)] hover:bg-[var(--mnx-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
               >
                 +
               </button>
               <button
                 type="button"
-                onClick={() => setZoomLevel(1)}
+                onClick={handleFitNetwork}
                 className="px-2 h-7 rounded text-[12px] font-medium text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] hover:bg-[var(--mnx-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
               >
-                Fit all
+                Fit network
               </button>
+              {viewMode === "geo" && (
+                <button
+                  type="button"
+                  aria-pressed={isPerspective}
+                  onClick={handleTogglePerspective}
+                  title="Toggle subtle 38° spatial perspective view"
+                  className={`px-2 h-7 rounded text-[12px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] ${
+                    isPerspective
+                      ? "bg-[var(--mnx-surface)] text-[var(--mnx-accent)] border border-[var(--mnx-border)]"
+                      : "text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] hover:bg-[var(--mnx-surface)]"
+                  }`}
+                >
+                  {isPerspective ? "3D View" : "2D View"}
+                </button>
+              )}
             </div>
           )}
 
-          {/* Accessible List / Schematic Toggle */}
           <div
             role="group"
-            aria-label="Network view format"
+            aria-label="Map display mode"
             className="inline-flex items-center bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] rounded-md p-0.5"
           >
             <button
               type="button"
-              aria-pressed={viewMode === "map"}
-              onClick={() => setViewMode("map")}
+              aria-pressed={viewMode === "geo"}
+              onClick={() => {
+                setGeoFallbackNotice(null);
+                setViewMode("geo");
+              }}
               className={`px-2.5 py-1 rounded text-[12px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] ${
-                viewMode === "map"
+                viewMode === "geo"
+                  ? "bg-[var(--mnx-surface)] text-[var(--mnx-text-primary)] border border-[var(--mnx-border)]"
+                  : "text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] border border-transparent"
+              }`}
+            >
+              Map
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "schematic"}
+              onClick={() => setViewMode("schematic")}
+              className={`px-2.5 py-1 rounded text-[12px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] ${
+                viewMode === "schematic"
                   ? "bg-[var(--mnx-surface)] text-[var(--mnx-text-primary)] border border-[var(--mnx-border)]"
                   : "text-[var(--mnx-text-secondary)] hover:text-[var(--mnx-text-primary)] border border-transparent"
               }`}
@@ -295,19 +644,53 @@ export function NetworkMapCanvas({
         </div>
       </div>
 
-      {viewMode === "map" ? (
-        <div className={`relative w-full ${heightClass} bg-[var(--mnx-map-water)]`}>
+      {geoFallbackNotice && viewMode === "schematic" && (
+        <div className="px-4 py-1.5 bg-[var(--mnx-surface-secondary)] border-b border-[var(--mnx-border)] text-[12px] text-[var(--mnx-text-secondary)] flex flex-wrap items-center justify-between gap-2">
+          <span>{geoFallbackNotice}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setGeoFallbackNotice(null);
+              setViewMode("geo");
+            }}
+            className="text-[12px] font-medium text-[var(--mnx-accent)] hover:underline"
+          >
+            Retry map tiles
+          </button>
+        </div>
+      )}
+
+      {viewMode === "geo" ? (
+        <div
+          ref={mapContainerRef}
+          className={`relative w-full ${heightClass} bg-[var(--mnx-map-water)]`}
+          aria-label="Interactive Navi Mumbai MapLibre map"
+        />
+      ) : viewMode === "schematic" ? (
+        <div
+          className={`relative w-full ${heightClass} bg-[var(--mnx-map-water)]`}
+        >
           <svg
             viewBox={`${vbX} ${vbY} ${vbWidth} ${vbHeight}`}
             preserveAspectRatio="xMidYMid meet"
             className="w-full h-full block"
             role="img"
-            aria-label={`Navi Mumbai regional hospital network schematic for ${activeMedicine.name}`}
+            aria-label={`Navi Mumbai regional hospital corridor schematic for ${activeMedicine.name}`}
           >
+            <defs>
+              <marker
+                id="mnx-corridor-arrow"
+                markerWidth="8"
+                markerHeight="8"
+                refX="6"
+                refY="4"
+                orient="auto"
+              >
+                <path d="M1,1 L7,4 L1,7 z" fill="var(--mnx-map-route)" />
+              </marker>
+            </defs>
             <rect width={BASE_W} height={BASE_H} fill="var(--mnx-map-water)" />
-
-            {/* Subtle Cartographic Graticule */}
-            <g stroke="var(--mnx-border)" strokeWidth="0.75" opacity="0.55">
+            <g stroke="var(--mnx-border)" strokeWidth="0.75" opacity="0.5">
               <line x1="0" y1="120" x2={BASE_W} y2="120" />
               <line x1="0" y1="240" x2={BASE_W} y2="240" />
               <line x1="0" y1="360" x2={BASE_W} y2="360" />
@@ -315,32 +698,32 @@ export function NetworkMapCanvas({
               <line x1="440" y1="0" x2="440" y2={BASE_H} />
               <line x1="660" y1="0" x2="660" y2={BASE_H} />
             </g>
-
-            {/* West Mumbai Shore */}
+            <g fill="var(--mnx-text-muted)" fontSize="9.5" opacity="0.65" fontFamily="monospace">
+              <text x="12" y="114">19.12°N</text>
+              <text x="12" y="234">19.08°N</text>
+              <text x="12" y="354">19.04°N</text>
+              <text x="226" y="470">73.00°E</text>
+              <text x="446" y="470">73.02°E</text>
+              <text x="666" y="470">73.04°E</text>
+            </g>
             <path
               d="M0,0 L160,0 L148,110 L132,195 L138,270 L110,360 L78,480 L0,480 Z"
               fill="var(--mnx-map-shore)"
               stroke="var(--mnx-map-road-edge)"
               strokeWidth="1"
             />
-
-            {/* Navi Mumbai Landmass */}
             <path
               d="M275,0 L880,0 L880,480 L215,480 L248,430 L300,406 L326,368 L302,324 L256,288 L244,244 L268,195 L260,130 L272,62 Z"
               fill="var(--mnx-map-land)"
               stroke="var(--mnx-map-road-edge)"
               strokeWidth="1.25"
             />
-
-            {/* Panvel Creek Channel */}
             <path
               d="M215,480 L265,436 L380,425 L485,448 L595,480 Z"
               fill="var(--mnx-map-water)"
               stroke="var(--mnx-map-road-edge)"
               strokeWidth="1"
             />
-
-            {/* Water Labels */}
             <text
               x="168"
               y="198"
@@ -362,8 +745,6 @@ export function NetworkMapCanvas({
             >
               PANVEL CREEK
             </text>
-
-            {/* Schematic Arterial Corridors */}
             <g fill="none" strokeLinecap="round" strokeLinejoin="round">
               <path
                 d="M126,246 L275,252 L408,284 L545,380 L700,445"
@@ -375,7 +756,6 @@ export function NetworkMapCanvas({
                 stroke="var(--mnx-map-road)"
                 strokeWidth="3"
               />
-
               <path
                 d="M360,36 L390,142 L374,210 L335,268 L428,342 L575,428"
                 stroke="var(--mnx-map-road-edge)"
@@ -386,44 +766,7 @@ export function NetworkMapCanvas({
                 stroke="var(--mnx-map-road)"
                 strokeWidth="2.5"
               />
-
-              <path
-                d="M275,252 L338,318 L428,342"
-                stroke="var(--mnx-map-road-edge)"
-                strokeWidth="3"
-              />
-              <path
-                d="M275,252 L338,318 L428,342"
-                stroke="var(--mnx-map-road)"
-                strokeWidth="1.5"
-              />
             </g>
-
-            {/* Candidate & Selected Simulated Transfer Arcs */}
-            {redistribution.rankedCandidates.map((candidate) => {
-              if (!candidate.eligible) return null;
-              const fromPt = FACILITY_COORDS[candidate.donorFacility.id];
-              if (!fromPt) return null;
-              const isHighlighted =
-                selectedDonorCandidate?.donorFacility.id ===
-                candidate.donorFacility.id;
-              if (isHighlighted) return null;
-              return (
-                <path
-                  key={`arc-${candidate.donorFacility.id}`}
-                  d={getArcPath(fromPt, recipientPoint)}
-                  fill="none"
-                  stroke={
-                    candidate.fulfillmentTier === "partial"
-                      ? "var(--mnx-warning)"
-                      : "var(--mnx-positive)"
-                  }
-                  strokeWidth="1.5"
-                  strokeDasharray="4 4"
-                  opacity="0.35"
-                />
-              );
-            })}
 
             {selectedDonorPoint &&
               selectedDonorCandidate &&
@@ -435,13 +778,13 @@ export function NetworkMapCanvas({
                     stroke="var(--mnx-map-route)"
                     strokeWidth="2.75"
                     strokeDasharray="7 5"
+                    markerEnd="url(#mnx-corridor-arrow)"
                   />
-                  {/* Anchored Route Summary Pill in clear top-left corridor zone */}
                   <g transform="translate(18, 18)">
                     <rect
                       x="0"
                       y="0"
-                      width="246"
+                      width="254"
                       height="28"
                       rx="6"
                       fill="var(--mnx-surface)"
@@ -455,13 +798,18 @@ export function NetworkMapCanvas({
                       fontSize="11.5"
                       fontWeight="500"
                     >
-                      {`Corridor: ${activeTransfer?.requestedUnits ?? selectedDonorCandidate.recommendedTransferUnits} ${activeMedicine.unit}s · ${selectedDonorCandidate.totalSimulatedArrivalMinutes ?? "—"} min est. (sim.)`}
+                      {`Corridor: ${
+                        activeTransfer?.requestedUnits ??
+                        selectedDonorCandidate.recommendedTransferUnits
+                      } ${activeMedicine.unit}s · ${
+                        selectedDonorCandidate.totalSimulatedArrivalMinutes ??
+                        "—"
+                      } min est. (demo)`}
                     </text>
                   </g>
                 </g>
               )}
 
-            {/* Five Hospital Markers */}
             {facilities.map((facility) => {
               const pt = FACILITY_COORDS[facility.id];
               if (!pt) return null;
@@ -551,61 +899,25 @@ export function NetworkMapCanvas({
                       strokeWidth="2"
                     />
                   )}
-
-                  {isRecipient &&
-                  recipientAssessment.immediateDeficitUnits > 0 ? (
-                    <>
-                      <polygon
-                        points={`${pt.x},${pt.y - 13} ${pt.x + 13},${pt.y} ${
-                          pt.x
-                        },${pt.y + 13} ${pt.x - 13},${pt.y}`}
-                        fill={fillColor}
-                        stroke={strokeColor}
-                        strokeWidth="2.25"
-                      />
-                      <path
-                        d={`M${pt.x},${pt.y - 5} V${pt.y + 2} M${pt.x},${
-                          pt.y + 4.5
-                        } V${pt.y + 6}`}
-                        stroke={strokeColor}
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                      />
-                    </>
-                  ) : statusKind === "unavailable" ? (
-                    <>
-                      <circle
-                        cx={pt.x}
-                        cy={pt.y}
-                        r="10"
-                        fill={fillColor}
-                        stroke={strokeColor}
-                        strokeWidth="1.75"
-                      />
-                      <line
-                        x1={pt.x - 5}
-                        y1={pt.y - 5}
-                        x2={pt.x + 5}
-                        y2={pt.y + 5}
-                        stroke={strokeColor}
-                        strokeWidth="1.5"
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <circle
-                        cx={pt.x}
-                        cy={pt.y}
-                        r="11"
-                        fill={fillColor}
-                        stroke={strokeColor}
-                        strokeWidth="2"
-                      />
-                      <circle cx={pt.x} cy={pt.y} r="3.5" fill={strokeColor} />
-                    </>
-                  )}
-
-                  {/* Non-overlapping Label Card */}
+                  <circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r="13"
+                    fill={fillColor}
+                    stroke={strokeColor}
+                    strokeWidth="2"
+                  />
+                  {/* Hospital building silhouette inside marker */}
+                  <g
+                    transform={`translate(${pt.x - 6}, ${pt.y - 6})`}
+                    stroke={strokeColor}
+                    strokeWidth="1.4"
+                    fill="none"
+                  >
+                    <path d="M2 10.5V3a1 1 0 011-1h6a1 1 0 011 1v7.5" />
+                    <path d="M1 10.5h10" strokeLinecap="round" />
+                    <path d="M6 4v2.5M4.75 5.25h2.5" strokeLinecap="round" />
+                  </g>
                   <g
                     transform={`translate(${pt.x + pt.tagOffsetX}, ${
                       pt.y + pt.tagOffsetY
@@ -618,7 +930,7 @@ export function NetworkMapCanvas({
                       height="44"
                       rx="6"
                       fill="var(--mnx-surface)"
-                      stroke={isSelected ? "var(--mnx-primary)" : strokeColor}
+                      stroke={isSelected ? "var(--mnx-accent)" : strokeColor}
                       strokeWidth={isSelected ? "1.75" : "1"}
                     />
                     <text
@@ -646,7 +958,6 @@ export function NetworkMapCanvas({
           </svg>
         </div>
       ) : (
-        /* Accessible Hospital List Alternative */
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[13.5px]">
             <thead className="bg-[var(--mnx-surface-secondary)] text-[var(--mnx-text-secondary)] border-b border-[var(--mnx-border)]">
@@ -655,7 +966,7 @@ export function NetworkMapCanvas({
                 <th className="py-2.5 px-4 font-medium">Role for {activeMedicine.name}</th>
                 <th className="py-2.5 px-4 font-medium">Available Stock</th>
                 <th className="py-2.5 px-4 font-medium">Available for Transfer</th>
-                <th className="py-2.5 px-4 font-medium">Est. Arrival (Sim.)</th>
+                <th className="py-2.5 px-4 font-medium">Est. Arrival (Demo)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--mnx-border)]">
@@ -719,33 +1030,88 @@ export function NetworkMapCanvas({
         </div>
       )}
 
-      {/* Legend + Synchronized Selected Hospital Strip */}
+      {/* Contextual Selected Hospital Detail Panel + Legend */}
       <div className="px-4 py-3 border-t border-[var(--mnx-border)] bg-[var(--mnx-surface)] space-y-2.5">
         {inspectedFacility && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--mnx-border)]">
-            <div className="text-[13px]">
-              <span className="font-semibold text-[var(--mnx-text-primary)]">
-                Selected: {inspectedFacility.name}
-              </span>
-              <span className="text-[var(--mnx-text-secondary)]">
-                {" "}
-                ·{" "}
-                {inspectedIsRecipient
-                  ? `${recipientAssessment.usableUnreservedUnits} available stock (${recipientAssessment.immediateDeficitUnits} additional needed)`
-                  : inspectedCandidate
-                    ? `${inspectedCandidate.usableUnreservedUnits} available · ${inspectedCandidate.eligibleTransferableUnits} available for transfer · ${inspectedCandidate.safetyStockUnits} protected safety stock`
-                    : `${facilityUsableMap[inspectedFacility.id] ?? 0} available stock`}
-              </span>
+          <div className="p-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[14px] font-semibold text-[var(--mnx-text-primary)]">
+                  {inspectedFacility.name}
+                </span>
+                <span className="font-mono text-[11.5px] px-1.5 py-0.5 rounded bg-[var(--mnx-surface)] border border-[var(--mnx-border)] text-[var(--mnx-text-secondary)]">
+                  {inspectedFacility.code}
+                </span>
+                <span className="text-[12px] text-[var(--mnx-text-muted)]">
+                  {inspectedFacility.zone}
+                </span>
+              </div>
+              <div className="text-[12.5px] text-[var(--mnx-text-secondary)] tabular-nums">
+                {inspectedIsRecipient ? (
+                  <>
+                    Available: <strong>{recipientAssessment.usableUnreservedUnits}</strong>{" "}
+                    {activeMedicine.unit}s · Additional needed:{" "}
+                    <strong>{recipientAssessment.immediateDeficitUnits}</strong> · Status:{" "}
+                    <strong>
+                      {recipientAssessment.immediateDeficitUnits > 0
+                        ? "Urgent shortage"
+                        : "Adequate"}
+                    </strong>
+                  </>
+                ) : inspectedCandidate ? (
+                  <>
+                    Available: <strong>{inspectedCandidate.usableUnreservedUnits}</strong> ·
+                    Protected safety stock:{" "}
+                    <strong>{inspectedCandidate.safetyStockUnits}</strong> ·
+                    Transferable surplus:{" "}
+                    <strong>{inspectedCandidate.eligibleTransferableUnits}</strong>{" "}
+                    {inspectedCandidate.totalSimulatedArrivalMinutes !== null
+                      ? `· Est. arrival (demo): ${inspectedCandidate.totalSimulatedArrivalMinutes} min`
+                      : ""}
+                  </>
+                ) : (
+                  <>
+                    Available stock:{" "}
+                    <strong>{facilityUsableMap[inspectedFacility.id] ?? 0}</strong>{" "}
+                    {activeMedicine.unit}s
+                  </>
+                )}
+              </div>
             </div>
-            {onOpenFacilityDetails && (
-              <button
-                type="button"
-                onClick={() => onOpenFacilityDetails(inspectedFacility.id)}
-                className="text-[13px] font-medium text-[var(--mnx-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] rounded"
-              >
-                Inspect stock details
-              </button>
-            )}
+
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              {onViewInventory && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onViewInventory(inspectedFacility.id, activeMedicine.id)
+                  }
+                  className="px-2.5 py-1.5 rounded-md bg-[var(--mnx-surface)] hover:bg-[var(--mnx-surface-hover)] border border-[var(--mnx-border)] text-[12.5px] font-medium text-[var(--mnx-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+                >
+                  View Inventory
+                </button>
+              )}
+              {onViewFacility && (
+                <button
+                  type="button"
+                  onClick={() => onViewFacility(inspectedFacility.id)}
+                  className="px-2.5 py-1.5 rounded-md bg-[var(--mnx-surface)] hover:bg-[var(--mnx-surface-hover)] border border-[var(--mnx-border)] text-[12.5px] font-medium text-[var(--mnx-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+                >
+                  View Facility
+                </button>
+              )}
+              {onReviewTransfer &&
+                !inspectedIsRecipient &&
+                inspectedCandidate?.eligible && (
+                  <button
+                    type="button"
+                    onClick={() => onReviewTransfer(inspectedFacility.id)}
+                    className="px-2.5 py-1.5 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[12.5px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+                  >
+                    Review Transfer
+                  </button>
+                )}
+            </div>
           </div>
         )}
 
@@ -781,7 +1147,7 @@ export function NetworkMapCanvas({
             </span>
           </div>
           <span className="text-[var(--mnx-text-muted)]">
-            Network schematic · Simulated transit &amp; prep ETAs (not live GPS)
+            Demonstration hospital coordinates · Transit &amp; prep ETAs are planning estimates (not live GPS)
           </span>
         </div>
       </div>

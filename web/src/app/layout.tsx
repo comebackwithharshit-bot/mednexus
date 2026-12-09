@@ -13,13 +13,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MEDNEXUS — Healthcare Supply-Chain Intelligence",
+  title: "MEDNEXUS — Institutional Healthcare Supply Intelligence",
   description:
     "Institutional healthcare supply-chain intelligence platform for shortage forecasting, batch expiry monitoring, donor redistribution, and procurement planning.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F7F8FA",
+  themeColor: "#F5F7F6",
   width: "device-width",
   initialScale: 1,
 };
@@ -30,7 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#F7F8FA] text-[#18232D] font-sans overflow-x-hidden">
+      <body className="min-h-full flex flex-col bg-[var(--mnx-canvas)] text-[var(--mnx-text-primary)] font-sans overflow-x-hidden">
         {children}
       </body>
     </html>

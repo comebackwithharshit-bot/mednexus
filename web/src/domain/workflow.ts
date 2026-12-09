@@ -849,3 +849,24 @@ export function cancelTransfer(params: {
     auditEvent,
   };
 }
+
+export function getTransferNextActionLabel(
+  status: TransferStatus
+): string | null {
+  switch (status) {
+    case "PROPOSED":
+      return "Review and Approve";
+    case "APPROVED":
+      return "Reserve Stock";
+    case "RESERVED":
+      return "Dispatch";
+    case "DISPATCHED":
+      return "Confirm Receipt";
+    case "RECEIVED":
+      return "Reconcile";
+    case "RECONCILED":
+    case "REJECTED":
+    case "CANCELLED":
+      return null;
+  }
+}

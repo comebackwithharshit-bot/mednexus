@@ -243,7 +243,7 @@ export function EmergencyCentreWorkspace({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2.5 mb-1">
-            <h1 className="text-[26px] lg:text-[28px] font-semibold tracking-[-0.02em] text-[var(--mnx-text-primary)] leading-tight">
+            <h1 className="font-display text-[30px] lg:text-[32px] font-semibold tracking-[-0.025em] text-[var(--mnx-text-primary)] leading-tight">
               Emergency Centre
             </h1>
             <span
@@ -303,7 +303,7 @@ export function EmergencyCentreWorkspace({
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <div className="text-[12px] font-semibold text-[var(--mnx-primary)] mb-1">
+                <div className="text-[12px] font-semibold text-[var(--mnx-accent)] mb-1">
                   Step 1 · Affected Hospital
                 </div>
                 <label
@@ -331,7 +331,7 @@ export function EmergencyCentreWorkspace({
               </div>
 
               <div>
-                <div className="text-[12px] font-semibold text-[var(--mnx-primary)] mb-1">
+                <div className="text-[12px] font-semibold text-[var(--mnx-accent)] mb-1">
                   Step 2 · Medicine &amp; Required Stock
                 </div>
                 <label
@@ -423,7 +423,7 @@ export function EmergencyCentreWorkspace({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-[12px] font-semibold text-[var(--mnx-primary)]">
+                <div className="text-[12px] font-semibold text-[var(--mnx-accent)]">
                   Step 3 · Stock Position &amp; Shortfall
                 </div>
                 <h2 className="text-[18px] font-semibold text-[var(--mnx-text-primary)]">
@@ -509,7 +509,7 @@ export function EmergencyCentreWorkspace({
           >
             <div className="px-5 py-4 border-b border-[var(--mnx-border)] flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-[12px] font-semibold text-[var(--mnx-primary)]">
+                <div className="text-[12px] font-semibold text-[var(--mnx-accent)]">
                   Step 4 · Ranked Donor Hospitals
                 </div>
                 <h2 className="text-[18px] font-semibold text-[var(--mnx-text-primary)]">
@@ -623,7 +623,7 @@ export function EmergencyCentreWorkspace({
           className="xl:sticky xl:top-[76px] bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-hidden"
         >
           <div className="p-5 border-b border-[var(--mnx-border)] space-y-2">
-            <div className="text-[12px] font-semibold text-[var(--mnx-primary)]">
+            <div className="text-[12px] font-semibold text-[var(--mnx-accent)]">
               Step 5 · Proposal &amp; Human Authorization
             </div>
             <h2 className="text-[18px] font-semibold text-[var(--mnx-text-primary)]">
@@ -704,7 +704,7 @@ export function EmergencyCentreWorkspace({
                 type="button"
                 aria-expanded={showRationale}
                 onClick={() => setShowRationale((s) => !s)}
-                className="text-[13px] font-medium text-[var(--mnx-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] rounded"
+                className="text-[13px] font-medium text-[var(--mnx-accent)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] rounded"
               >
                 {showRationale
                   ? "Hide recommendation rationale"
@@ -804,7 +804,7 @@ export function EmergencyCentreWorkspace({
                       }
                       setClosurePrompt(false);
                     }}
-                    className="h-9 px-3 rounded bg-[var(--mnx-critical)] text-[#FFFFFF] text-[12.5px] font-medium"
+                    className="h-9 px-3 rounded bg-[var(--mnx-danger-bg)] hover:bg-[var(--mnx-danger-hover)] text-[#FFFFFF] text-[12.5px] font-medium"
                   >
                     Confirm
                   </button>
@@ -876,7 +876,7 @@ export function EmergencyCentreWorkspace({
                     onClick={() => onOpenApprovalConfirm(activeTransfer.id)}
                     className="w-full min-h-[44px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[14px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
                   >
-                    Approve Transfer Proposal ({activeTransfer.requestedUnits}{" "}
+                    Review and Approve ({activeTransfer.requestedUnits}{" "}
                     {medicine.unit}s)
                   </button>
                   <div className="flex gap-2">
@@ -906,7 +906,7 @@ export function EmergencyCentreWorkspace({
                     onClick={() => onReserveTransfer(activeTransfer.id)}
                     className="flex-1 min-h-[44px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
                   >
-                    Reserve Donor Stock ({activeTransfer.requestedUnits}{" "}
+                    Reserve Stock ({activeTransfer.requestedUnits}{" "}
                     {medicine.unit}s)
                   </button>
                   <button
@@ -924,7 +924,7 @@ export function EmergencyCentreWorkspace({
                     onClick={() => onDispatchTransfer(activeTransfer.id)}
                     className="flex-1 min-h-[44px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
                   >
-                    Simulate Dispatch ({activeTransfer.simulatedEtaMinutes ?? "—"}m est.)
+                    Dispatch ({activeTransfer.simulatedEtaMinutes ?? "—"}m est.)
                   </button>
                   <button
                     type="button"
@@ -938,18 +938,18 @@ export function EmergencyCentreWorkspace({
                 <button
                   type="button"
                   onClick={() => onConfirmReceipt(activeTransfer.id)}
-                  className="w-full min-h-[44px] px-4 rounded-md bg-[var(--mnx-positive)] hover:opacity-90 text-[#FFFFFF] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+                  className="w-full min-h-[44px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
                 >
-                  Confirm Receipt at {facility.name} (+{activeTransfer.requestedUnits}{" "}
+                  Confirm Receipt (+{activeTransfer.requestedUnits}{" "}
                   {medicine.unit}s)
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => onReconcileTransfer(activeTransfer.id)}
-                  className="w-full min-h-[44px] px-4 rounded-md bg-[var(--mnx-positive)] hover:opacity-90 text-[#FFFFFF] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+                  className="w-full min-h-[44px] px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
                 >
-                  Reconcile Inventory &amp; Complete Loop
+                  Reconcile
                 </button>
               )}
             </div>

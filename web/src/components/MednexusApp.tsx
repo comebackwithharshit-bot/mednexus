@@ -1,12 +1,23 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   createInitialSimulationState,
   SIGNATURE_DELIVERY_DEADLINE_MINUTES,
 } from "@/data/simulated-network";
 import { buildDecisionContext } from "@/domain/decision-context";
 import { analyzeMedicineExpiry } from "@/domain/expiry";
+import {
+  addMedicineWithInitialStock,
+  receiveMedicineBatch,
+  type AddMedicineInput,
+  type ReceiveStockInput,
+} from "@/domain/inventory-mutations";
+import {
+  deriveOperationalNotifications,
+  type DerivedNotification,
+} from "@/domain/notifications";
+import { buildMedicinePassportRecord } from "@/domain/passport";
 import { calculateProcurementRecommendation } from "@/domain/procurement";
 import { evaluateRedistributionOptions } from "@/domain/redistribution";
 import {
@@ -30,13 +41,20 @@ import {
   reserveTransferStock,
   type WorkflowResult,
 } from "@/domain/workflow";
+import { MednexusCopilot } from "./copilot/MednexusCopilot";
 import { EmergencyCentreWorkspace } from "./emergency/EmergencyCentreWorkspace";
+import { CloseIcon, WarningIcon } from "./icons/MedicalIcons";
 import { GlobalCommandBar } from "./layout/GlobalCommandBar";
 import {
   NavigationSidebar,
   type NavItemConfig,
 } from "./layout/NavigationSidebar";
 import {
+  AddMedicineDrawer,
+  ReceiveStockDrawer,
+} from "./modals/InventoryOperationDrawers";
+import {
+  AccountAuthModal,
   ApprovalConfirmModal,
   EmergencySosModal,
   FacilityContactsModal,
@@ -46,7 +64,6 @@ import { SecondaryWorkspace } from "./modules/SecondaryModules";
 import { OverviewWorkspace } from "./overview/OverviewWorkspace";
 import type {
   NavModuleId,
-  NotificationItem,
   OperatingMode,
   ThemeAppearance,
 } from "./types";
@@ -102,6 +119,11 @@ export function MednexusApp() {
   const [sosActive, setSosActive] = useState(false);
   const [sosModalOpen, setSosModalOpen] = useState(false);
   const [contactsModalOpen, setContactsModalOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [addMedicineOpen, setAddMedicineOpen] = useState(false);
+  const [receiveStockDefaultMed, setReceiveStockDefaultMed] =
+    useState<MedicineId | null>(null);
+  const [copilotOpen, setCopilotOpen] = useState(false);
   const [approvalTransferId, setApprovalTransferId] = useState<string | null>(
     null
   );
@@ -112,6 +134,15 @@ export function MednexusApp() {
   const [readNotificationIds, setReadNotificationIds] = useState<
     ReadonlySet<string>
   >(() => new Set());
+  const [dismissedToastIds, setDismissedToastIds] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
+  const [toastReady, setToastReady] = useState(false);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setToastReady(true), 1200);
+    return () => window.clearTimeout(t);
+  }, []);
 
   const activeFacility =
     simState.facilities.find((f) => f.id === activeFacilityId) ??
@@ -326,76 +357,33 @@ export function MednexusApp() {
     [simState.transfers]
   );
 
-  const notifications: readonly NotificationItem[] = useMemo(() => {
-    const list: NotificationItem[] = [];
-    if (sosActive) {
-      list.push({
-        id: "notif-sos-active",
-        severity: "critical",
-        facilityName: activeFacility.name,
-        title: "Simulated Emergency SOS Alert Active",
-        detail: `Urgent local alert logged for ${activeMedicine.name}. Human approval remains required before stock reservation.`,
-        timestampLabel: "03:00 AM",
-        actionLabel: "Review in Emergency Centre",
-        targetFacilityId: activeFacility.id,
-        targetMedicineId: activeMedicine.id,
-        targetModule: "emergency-centre",
-      });
-    }
-    if (stockoutAssessment.immediateDeficitUnits > 0) {
-      list.push({
-        id: `notif-deficit-${activeFacility.id}-${activeMedicine.id}`,
-        severity: "critical",
-        facilityName: activeFacility.name,
-        title: `${activeMedicine.name}: ${stockoutAssessment.immediateDeficitUnits} ${activeMedicine.unit}s additional needed`,
-        detail: `Available stock is ${stockoutAssessment.usableUnreservedUnits} ${activeMedicine.unit}s against ${stockoutAssessment.immediateRequirementUnits} required within 60 minutes.`,
-        timestampLabel: "03:00 AM",
-        actionLabel: "Open Emergency Centre",
-        targetFacilityId: activeFacility.id,
-        targetMedicineId: activeMedicine.id,
-        targetModule: "emergency-centre",
-      });
-    }
-    for (const exp of expiryAlerts) {
-      list.push({
-        id: `notif-exp-${exp.facilityId}-${exp.medicineId}`,
-        severity: "warning",
-        facilityName: exp.facilityName,
-        title:
-          exp.report.estimatedUnitsExpiringBeforeConsumption > 0
-            ? `Near-Expiry Excess: ${exp.medicineName}`
-            : `Expired Stock Excluded: ${exp.medicineName}`,
-        detail:
-          exp.report.estimatedUnitsExpiringBeforeConsumption > 0
-            ? `${exp.report.estimatedUnitsExpiringBeforeConsumption} units risk expiring before use; ${exp.report.preventiveRedistributionEligibleUnits} eligible for preventive transfer.`
-            : `${exp.report.expiredExcludedUnits} expired units automatically excluded from available stock.`,
-        timestampLabel: "Batch check",
-        actionLabel: "Inspect Batch Expiry",
-        targetModule: "medicine-inventory",
-        targetSubTab: "batch-expiry",
-      });
-    }
-    if (procurementAlerts.length > 0) {
-      const top = procurementAlerts[0];
-      list.push({
-        id: "notif-procurement-top",
-        severity: "info",
-        facilityName: top.facilityName,
-        title: `Stock Reorder Recommendation (${procurementAlerts.length} items)`,
-        detail: `${top.medicineName}: recommend ordering ${top.recommendation.recommendedOrderUnits} ${top.unit}s based on demand and lead time.`,
-        timestampLabel: "Procurement",
-        actionLabel: "View Recommendations",
-        targetModule: "procurement",
-      });
-    }
-    return list;
+  const notifications: readonly DerivedNotification[] = useMemo(
+    () =>
+      deriveOperationalNotifications({
+        state: simState,
+        sosActive,
+        activeFacilityId: activeFacility.id,
+        activeMedicineId: activeMedicine.id,
+      }),
+    [simState, sosActive, activeFacility.id, activeMedicine.id]
+  );
+
+  const criticalToastItem = useMemo(() => {
+    if (!toastReady || activeModule === "emergency-centre") return null;
+    return (
+      notifications.find(
+        (n) =>
+          n.severity === "critical" &&
+          !dismissedToastIds.has(n.id) &&
+          !readNotificationIds.has(n.id)
+      ) ?? null
+    );
   }, [
-    sosActive,
-    activeFacility,
-    activeMedicine,
-    stockoutAssessment,
-    expiryAlerts,
-    procurementAlerts,
+    toastReady,
+    activeModule,
+    notifications,
+    dismissedToastIds,
+    readNotificationIds,
   ]);
 
   const navItems: readonly NavItemConfig[] = useMemo(
@@ -439,7 +427,8 @@ export function MednexusApp() {
         id: "emergency-centre",
         group: "COORDINATION",
         label: "Emergency Centre",
-        badge: criticalStockoutCount > 0 ? String(criticalStockoutCount) : undefined,
+        badge:
+          criticalStockoutCount > 0 ? String(criticalStockoutCount) : undefined,
       },
     ],
     [
@@ -481,7 +470,7 @@ export function MednexusApp() {
       const cancelPrev = cancelTransfer({
         state: workingState,
         transferId: existingProposed.id,
-        cancelledBy: "Coordinator (Demo)",
+        cancelledBy: "Dr. R. Kulkarni",
         reason: "Replaced by updated transfer proposal.",
       });
       if (!cancelPrev.ok) {
@@ -498,11 +487,39 @@ export function MednexusApp() {
       fromFacilityId: donorId,
       toFacilityId: toFacility,
       requestedUnits: units,
-      proposedBy: "Coordinator (Demo)",
+      proposedBy: "Dr. R. Kulkarni",
     });
     if (applyWorkflowResult(res)) {
       setSelectedDonorId(donorId);
     }
+  };
+
+  const handleAddMedicineSubmit = (
+    payload: Omit<AddMedicineInput, "state" | "actor">
+  ): string | null => {
+    const res = addMedicineWithInitialStock({
+      ...payload,
+      state: simState,
+      actor: "Dr. R. Kulkarni",
+    });
+    if (!res.ok) return res.error;
+    setSimState(res.state);
+    setActiveMedicineId(res.medicine.id);
+    setActiveFacilityId(payload.facilityId);
+    return null;
+  };
+
+  const handleReceiveStockSubmit = (
+    payload: Omit<ReceiveStockInput, "state" | "actor">
+  ): string | null => {
+    const res = receiveMedicineBatch({
+      ...payload,
+      state: simState,
+      actor: "Dr. R. Kulkarni",
+    });
+    if (!res.ok) return res.error;
+    setSimState(res.state);
+    return null;
   };
 
   const handleConfirmApproval = (transferId: string, approverName: string) => {
@@ -521,7 +538,7 @@ export function MednexusApp() {
       reserveTransferStock({
         state: simState,
         transferId,
-        actor: "Pharmacy Reserve Desk (Demo)",
+        actor: "Pharmacy Reserve Desk",
       })
     );
   };
@@ -531,7 +548,7 @@ export function MednexusApp() {
       dispatchTransfer({
         state: simState,
         transferId,
-        actor: "Regional Dispatch (Demo)",
+        actor: "Regional Dispatch",
       })
     );
   };
@@ -541,7 +558,7 @@ export function MednexusApp() {
       confirmTransferReceipt({
         state: simState,
         transferId,
-        receivedBy: `${activeFacility.code} Receiving Desk (Demo)`,
+        receivedBy: `${activeFacility.code} Receiving Desk`,
       })
     );
   };
@@ -551,7 +568,7 @@ export function MednexusApp() {
       reconcileTransfer({
         state: simState,
         transferId,
-        reconciledBy: "Dr. R. Kulkarni (Demo)",
+        reconciledBy: "Dr. R. Kulkarni",
       })
     );
   };
@@ -561,7 +578,7 @@ export function MednexusApp() {
       rejectTransfer({
         state: simState,
         transferId,
-        rejectedBy: "Dr. R. Kulkarni (Demo)",
+        rejectedBy: "Dr. R. Kulkarni",
         reason,
       })
     );
@@ -572,13 +589,13 @@ export function MednexusApp() {
       cancelTransfer({
         state: simState,
         transferId,
-        cancelledBy: "Dr. R. Kulkarni (Demo)",
+        cancelledBy: "Dr. R. Kulkarni",
         reason,
       })
     );
   };
 
-  const handleResetSimulation = () => {
+  const handleResetDemo = () => {
     setSimState(buildBootstrappedState());
     setActiveFacilityId("hosp-a-vashi");
     setActiveMedicineId("med-x");
@@ -588,6 +605,7 @@ export function MednexusApp() {
     setSosActive(false);
     setWorkflowError(null);
     setReadNotificationIds(new Set());
+    setDismissedToastIds(new Set());
   };
 
   const approvalTransfer = approvalTransferId
@@ -604,50 +622,23 @@ export function MednexusApp() {
       activeMedicine
     : activeMedicine;
 
-  const passportFac = passportTarget
-    ? simState.facilities.find((f) => f.id === passportTarget.facilityId) ??
-      activeFacility
-    : activeFacility;
-  const passportMed = passportTarget
-    ? simState.medicines.find((m) => m.id === passportTarget.medicineId) ??
-      activeMedicine
-    : activeMedicine;
+  // Sync theme to document root so color-scheme and scrollbars adapt
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.setAttribute("data-theme", theme);
+    }
+  }, [theme]);
 
-  const passportStockout = useMemo(
+  const passportRecord = useMemo(
     () =>
-      assessStockoutRisk({
-        facilityId: passportFac.id,
-        medicineId: passportMed.id,
-        batches: simState.batches,
-        policy: simState.policies.find(
-          (p) =>
-            p.facilityId === passportFac.id && p.medicineId === passportMed.id
-        ),
-        consumptionHistory: simState.consumptionHistories.find(
-          (h) =>
-            h.facilityId === passportFac.id && h.medicineId === passportMed.id
-        ),
-        incomingShipments: simState.incomingShipments,
-        evaluatedAtIso: simState.simulationClockIso,
-      }),
-    [passportFac.id, passportMed.id, simState]
-  );
-
-  const passportExpiry = useMemo(
-    () =>
-      analyzeMedicineExpiry({
-        facilityId: passportFac.id,
-        medicine: passportMed,
-        batches: simState.batches,
-        averageDailyConsumption: passportStockout.averageDailyConsumption,
-        evaluatedAtIso: simState.simulationClockIso,
-      }),
-    [
-      passportFac.id,
-      passportMed,
-      simState,
-      passportStockout.averageDailyConsumption,
-    ]
+      passportTarget
+        ? buildMedicinePassportRecord({
+            state: simState,
+            medicineId: passportTarget.medicineId,
+            facilityId: passportTarget.facilityId,
+          })
+        : null,
+    [passportTarget, simState]
   );
 
   return (
@@ -673,7 +664,7 @@ export function MednexusApp() {
         mobileOpen={mobileNavOpen}
         onCloseMobile={() => setMobileNavOpen(false)}
         onOpenContacts={() => setContactsModalOpen(true)}
-        onResetSimulation={handleResetSimulation}
+        onOpenAccount={() => setAccountModalOpen(true)}
         theme={theme}
         onToggleTheme={() =>
           setTheme((t) => (t === "light" ? "dark" : "light"))
@@ -710,10 +701,10 @@ export function MednexusApp() {
             setReadNotificationIds(new Set(notifications.map((n) => n.id)))
           }
           onNotificationNavigate={(item) => {
-            if (item.targetFacilityId) setActiveFacilityId(item.targetFacilityId);
-            if (item.targetMedicineId) setActiveMedicineId(item.targetMedicineId);
-            if (item.targetSubTab) setSubTabHint(item.targetSubTab);
-            if (item.targetModule) setActiveModule(item.targetModule);
+            if (item.facilityId) setActiveFacilityId(item.facilityId);
+            if (item.medicineId) setActiveMedicineId(item.medicineId);
+            setSubTabHint(item.targetSubTab ?? null);
+            setActiveModule(item.targetWorkspace);
           }}
           sosActive={sosActive}
           onTriggerEmergencySos={() => {
@@ -731,10 +722,60 @@ export function MednexusApp() {
           onToggleTheme={() =>
             setTheme((t) => (t === "light" ? "dark" : "light"))
           }
-          onResetSimulation={handleResetSimulation}
+          onOpenAccountModal={() => setAccountModalOpen(true)}
+          onResetDemo={handleResetDemo}
         />
 
-        <main id="main-workspace" className="flex-1 flex flex-col min-w-0">
+        {/* Non-blocking Emergency Toast */}
+        {criticalToastItem && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mnx-toast-in mx-4 sm:mx-6 mt-2.5 px-3.5 py-2 rounded-md bg-[var(--mnx-surface)] border border-[var(--mnx-border)] border-l-[3px] border-l-[var(--mnx-critical)] flex items-center justify-between gap-3 shadow-sm"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <WarningIcon className="w-4 h-4 text-[var(--mnx-critical)] shrink-0" />
+              <span className="text-[12.5px] text-[var(--mnx-text-primary)] truncate">
+                <strong className="font-semibold">{criticalToastItem.facilityName}:</strong>{" "}
+                {criticalToastItem.title} — {criticalToastItem.detail}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setReadNotificationIds(
+                    (prev) => new Set([...prev, criticalToastItem.id])
+                  );
+                  if (criticalToastItem.facilityId) {
+                    setActiveFacilityId(criticalToastItem.facilityId);
+                  }
+                  if (criticalToastItem.medicineId) {
+                    setActiveMedicineId(criticalToastItem.medicineId);
+                  }
+                  setActiveModule("emergency-centre");
+                }}
+                className="px-2.5 py-1 rounded-md bg-[var(--mnx-danger-bg)] hover:bg-[var(--mnx-danger-hover)] text-[#FFFFFF] text-[12px] font-medium whitespace-nowrap transition-colors duration-150"
+              >
+                Review Transfer
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss shortage alert"
+                onClick={() =>
+                  setDismissedToastIds(
+                    (prev) => new Set([...prev, criticalToastItem.id])
+                  )
+                }
+                className="p-1 rounded text-[var(--mnx-critical-text)] hover:bg-[var(--mnx-surface)]"
+              >
+                <CloseIcon className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        <main id="main-workspace" className="flex-1 flex flex-col min-w-0 pb-24">
           {activeModule === "overview" ? (
             <OverviewWorkspace
               facilities={simState.facilities}
@@ -760,13 +801,22 @@ export function MednexusApp() {
               expiryAlerts={expiryAlerts}
               procurementAlerts={procurementAlerts}
               auditEvents={simState.auditEvents}
-              onOpenEmergencyCentre={() => setActiveModule("emergency-centre")}
+              theme={theme}
+              onOpenEmergencyCentre={(donorId) => {
+                if (donorId) setSelectedDonorId(donorId);
+                setActiveModule("emergency-centre");
+              }}
               onOpenPassport={(facilityId, medicineId) =>
                 setPassportTarget({ facilityId, medicineId })
               }
-              onNavigateModule={(mod) => {
-                setSubTabHint(null);
+              onNavigateModule={(mod, subTab) => {
+                setSubTabHint(subTab ?? null);
                 setActiveModule(mod);
+              }}
+              onViewFacility={(facId) => {
+                setSelectedMapFacilityId(facId);
+                setSubTabHint("facilities");
+                setActiveModule("hospital-network");
               }}
             />
           ) : activeModule === "emergency-centre" ? (
@@ -830,13 +880,19 @@ export function MednexusApp() {
               facilityUsableMap={facilityUsableMap}
               operatingMode={operatingMode}
               onChangeOperatingMode={setOperatingMode}
-              onOpenEmergencyCentre={(facId, medId) => {
+              theme={theme}
+              onOpenEmergencyCentre={(facId, medId, donorId) => {
                 setActiveFacilityId(facId);
                 setActiveMedicineId(medId);
+                if (donorId) setSelectedDonorId(donorId);
                 setActiveModule("emergency-centre");
               }}
               onOpenPassport={(facilityId, medicineId) =>
                 setPassportTarget({ facilityId, medicineId })
+              }
+              onOpenAddMedicine={() => setAddMedicineOpen(true)}
+              onOpenReceiveStock={(medId) =>
+                setReceiveStockDefaultMed(medId ?? activeMedicine.id)
               }
               onCreatePreventiveProposal={(fromId, toId, medId, units) => {
                 handleCreateOrUpdateProposal(fromId, units, toId, medId);
@@ -851,20 +907,39 @@ export function MednexusApp() {
               onConfirmReceipt={handleConfirmReceipt}
               onReconcileTransfer={handleReconcile}
               onCancelTransfer={handleCancel}
+              onNavigateWorkspace={(workspace, facId, medId) => {
+                if (facId) setActiveFacilityId(facId);
+                if (medId) setActiveMedicineId(medId);
+                setSubTabHint(null);
+                setActiveModule(workspace);
+              }}
             />
           )}
         </main>
 
-        {/* Discreet Simulated Data Disclosure Footer */}
+        {/* Clean Demo Disclosure Footer */}
         <footer className="px-4 sm:px-6 py-3 border-t border-[var(--mnx-border)] bg-[var(--mnx-surface)] text-[12px] text-[var(--mnx-text-muted)] flex flex-wrap items-center justify-between gap-2">
           <span>
-            MEDNEXUS Demo · All hospital capacities, batches, and transport ETAs are simulated planning data. Not connected to live hospital systems.
+            MEDNEXUS Demo Workspace · Demonstration hospital inventory &amp; arrival estimates only (not live clinical or GPS telemetry).
           </span>
           <span className="tabular-nums">
-            Simulation clock: 2026-12-08 · 03:00 AM
+            Scenario clock: 2026-12-08 · 03:00 AM
           </span>
         </footer>
       </div>
+
+      {/* Floating MEDNEXUS Copilot */}
+      <MednexusCopilot
+        state={simState}
+        activeFacility={activeFacility}
+        activeMedicine={activeMedicine}
+        criticalDeficitUnits={stockoutAssessment.immediateDeficitUnits}
+        recommendedDonorName={
+          decisionContext.recommendedDonor?.facilityName ?? null
+        }
+        open={copilotOpen}
+        onOpenChange={setCopilotOpen}
+      />
 
       <ApprovalConfirmModal
         open={approvalTransfer !== null}
@@ -891,17 +966,44 @@ export function MednexusApp() {
 
       <MedicinePassportDrawer
         open={passportTarget !== null}
-        facility={passportFac}
-        medicine={passportMed}
-        stockout={passportStockout}
-        expiryReport={passportExpiry}
+        record={passportRecord}
         onClose={() => setPassportTarget(null)}
+        onViewBatchRecords={() => {
+          setSubTabHint("batch-records");
+          setActiveModule("medicine-inventory");
+        }}
+      />
+
+      <AddMedicineDrawer
+        open={addMedicineOpen}
+        facilities={simState.facilities}
+        defaultFacilityId={activeFacility.id}
+        onClose={() => setAddMedicineOpen(false)}
+        onSubmit={handleAddMedicineSubmit}
+      />
+
+      <ReceiveStockDrawer
+        open={receiveStockDefaultMed !== null}
+        facilities={simState.facilities}
+        medicines={simState.medicines}
+        defaultFacilityId={activeFacility.id}
+        defaultMedicineId={receiveStockDefaultMed ?? activeMedicine.id}
+        onClose={() => setReceiveStockDefaultMed(null)}
+        onSubmit={handleReceiveStockSubmit}
       />
 
       <FacilityContactsModal
         open={contactsModalOpen}
         facilities={simState.facilities}
         onClose={() => setContactsModalOpen(false)}
+      />
+
+      <AccountAuthModal
+        open={accountModalOpen}
+        facilities={simState.facilities}
+        activeFacilityId={activeFacility.id}
+        onSelectFacility={setActiveFacilityId}
+        onClose={() => setAccountModalOpen(false)}
       />
     </div>
   );

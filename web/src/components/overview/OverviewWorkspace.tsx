@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type {
   AuditEvent,
   DecisionContext,
@@ -13,8 +14,9 @@ import type {
   StockoutRiskAssessment,
   TransferProposal,
 } from "@/domain/types";
-import type { NavModuleId } from "../types";
+import type { NavModuleId, ThemeAppearance } from "../types";
 import { NetworkMapCanvas } from "../command-centre/NetworkMapCanvas";
+import { ChevronRightSmallIcon } from "../icons/MedicalIcons";
 
 interface OverviewWorkspaceProps {
   readonly facilities: readonly HospitalFacility[];
@@ -46,9 +48,11 @@ interface OverviewWorkspaceProps {
     readonly recommendation: ProcurementRecommendation;
   }[];
   readonly auditEvents: readonly AuditEvent[];
-  readonly onOpenEmergencyCentre: () => void;
+  readonly theme: ThemeAppearance;
+  readonly onOpenEmergencyCentre: (donorId?: FacilityId) => void;
   readonly onOpenPassport: (facilityId: FacilityId, medicineId: MedicineId) => void;
-  readonly onNavigateModule: (module: NavModuleId) => void;
+  readonly onNavigateModule: (module: NavModuleId, subTab?: string) => void;
+  readonly onViewFacility: (facilityId: FacilityId) => void;
 }
 
 export function OverviewWorkspace({
@@ -70,36 +74,44 @@ export function OverviewWorkspace({
   expiryAlerts,
   procurementAlerts,
   auditEvents,
+  theme,
   onOpenEmergencyCentre,
   onOpenPassport,
   onNavigateModule,
+  onViewFacility,
 }: OverviewWorkspaceProps) {
+  const [introDismissed, setIntroDismissed] = useState(false);
   const recDonor = decisionContext.recommendedDonor;
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1480px] w-full mx-auto space-y-6">
-      {/* A. Page Heading */}
+    <div className="p-4 sm:p-6 lg:p-8 max-w-[1480px] w-full mx-auto space-y-5">
+      {/* A. Page Heading + Value Proposition */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[26px] lg:text-[28px] font-semibold tracking-[-0.02em] text-[var(--mnx-text-primary)] leading-tight">
-            Network Overview
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            <span className="text-[12px] font-medium text-[var(--mnx-text-muted)]">
+              Navi Mumbai Regional Network · Demonstration Data
+            </span>
+          </div>
+          <h1 className="font-display text-[32px] lg:text-[34px] font-bold tracking-[-0.03em] text-[var(--mnx-text-primary)] leading-none text-balance">
+            Network intelligence.
           </h1>
-          <p className="text-[14px] text-[var(--mnx-text-secondary)] mt-1">
-            Regional medicine availability, active shortages, and pending transfers across {facilities.length} simulated Navi Mumbai hospitals.
+          <p className="text-[15px] text-[var(--mnx-text-secondary)] mt-2">
+            Predict shortages. Connect resources. Protect medicine availability.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => onNavigateModule("predictive-intelligence")}
+            onClick={() => onNavigateModule("medicine-inventory", "stock-levels")}
             className="h-10 px-3.5 rounded-md bg-[var(--mnx-surface)] hover:bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13.5px] font-medium text-[var(--mnx-text-primary)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
           >
-            View Forecasts
+            Manage Inventory
           </button>
           <button
             type="button"
-            onClick={onOpenEmergencyCentre}
+            onClick={() => onOpenEmergencyCentre()}
             className="h-10 px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
           >
             Open Emergency Centre
@@ -107,99 +119,137 @@ export function OverviewWorkspace({
         </div>
       </div>
 
-      {/* B. Compact Operational Summary Strip */}
+      {/* Compact Dismissible Orientation Notice */}
+      {!introDismissed && (
+        <div className="px-3.5 py-2 rounded-md bg-[var(--mnx-surface)] border border-[var(--mnx-border)] border-l-[3px] border-l-[var(--mnx-accent)] flex flex-wrap items-center justify-between gap-2.5">
+          <p className="text-[13px] text-[var(--mnx-text-secondary)] max-w-[82ch]">
+            <strong className="font-semibold text-[var(--mnx-text-primary)]">Quick orientation:</strong>{" "}
+            Monitors batch expiry and daily demand across five Navi Mumbai hospitals, protects safety stock, and guides human-authorized transfers.
+          </p>
+          <button
+            type="button"
+            onClick={() => setIntroDismissed(true)}
+            className="px-2 py-0.5 rounded text-[12px] font-medium text-[var(--mnx-accent)] hover:bg-[var(--mnx-surface-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)] shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* B. Interactive Operational Summary Strip */}
       <section
         aria-label="Network operational summary"
-        className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--mnx-border)]"
+        className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--mnx-border)] overflow-hidden"
       >
-        <div className="p-4">
+        <button
+          type="button"
+          onClick={() => onNavigateModule("hospital-network", "facilities")}
+          className="group p-4 text-left hover:bg-[var(--mnx-surface-secondary)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
+        >
           <div className="text-[12.5px] font-medium text-[var(--mnx-text-secondary)]">
             Connected hospitals
           </div>
-          <div className="text-[26px] font-semibold tabular-nums tracking-[-0.02em] text-[var(--mnx-text-primary)] mt-1">
+          <div className="font-display text-[30px] font-semibold tabular-nums tracking-[-0.025em] text-[var(--mnx-text-primary)] mt-1 leading-none">
             {facilities.length}
           </div>
-          <div className="text-[12px] text-[var(--mnx-text-muted)] mt-0.5">
-            Simulated regional network
+          <div className="text-[12px] text-[var(--mnx-accent)] font-medium mt-2 inline-flex items-center gap-1">
+            <span>Open Hospital Directory</span>
+            <ChevronRightSmallIcon className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
           </div>
-        </div>
+        </button>
 
-        <div className="p-4">
+        <button
+          type="button"
+          onClick={() => onNavigateModule("predictive-intelligence", "forecasts")}
+          className="group p-4 text-left hover:bg-[var(--mnx-surface-secondary)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
+        >
           <div className="text-[12.5px] font-medium text-[var(--mnx-text-secondary)]">
             Critical stockout risks
           </div>
           <div
-            className={`text-[26px] font-semibold tabular-nums tracking-[-0.02em] mt-1 ${
+            className={`font-display text-[30px] font-semibold tabular-nums tracking-[-0.025em] mt-1 leading-none ${
               criticalStockoutCount > 0
-                ? "text-[var(--mnx-critical)]"
-                : "text-[var(--mnx-positive)]"
+                ? "text-[var(--mnx-critical-text)]"
+                : "text-[var(--mnx-positive-text)]"
             }`}
           >
             {criticalStockoutCount}
           </div>
-          <div className="text-[12px] text-[var(--mnx-text-muted)] mt-0.5">
-            {criticalStockoutCount > 0
-              ? "Immediate replenishment needed"
-              : "All facilities above threshold"}
+          <div className="text-[12px] text-[var(--mnx-accent)] font-medium mt-2 inline-flex items-center gap-1">
+            <span>View stockout forecasts</span>
+            <ChevronRightSmallIcon className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
           </div>
-        </div>
+        </button>
 
-        <div className="p-4">
+        <button
+          type="button"
+          onClick={() => onNavigateModule("medicine-inventory", "batch-expiry")}
+          className="group p-4 text-left hover:bg-[var(--mnx-surface-secondary)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
+        >
           <div className="text-[12.5px] font-medium text-[var(--mnx-text-secondary)]">
             Expiry risks
           </div>
           <div
-            className={`text-[26px] font-semibold tabular-nums tracking-[-0.02em] mt-1 ${
+            className={`font-display text-[30px] font-semibold tabular-nums tracking-[-0.025em] mt-1 leading-none ${
               expiryRiskCount > 0
-                ? "text-[var(--mnx-warning)]"
-                : "text-[var(--mnx-positive)]"
+                ? "text-[var(--mnx-warning-text)]"
+                : "text-[var(--mnx-positive-text)]"
             }`}
           >
             {expiryRiskCount}
           </div>
-          <div className="text-[12px] text-[var(--mnx-text-muted)] mt-0.5">
-            Batches flagged for review
+          <div className="text-[12px] text-[var(--mnx-accent)] font-medium mt-2 inline-flex items-center gap-1">
+            <span>Inspect batch expiry</span>
+            <ChevronRightSmallIcon className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
           </div>
-        </div>
+        </button>
 
-        <div className="p-4">
+        <button
+          type="button"
+          onClick={() => onNavigateModule("transfers", "requests")}
+          className="group p-4 text-left hover:bg-[var(--mnx-surface-secondary)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
+        >
           <div className="text-[12.5px] font-medium text-[var(--mnx-text-secondary)]">
             Pending transfers
           </div>
-          <div className="text-[26px] font-semibold tabular-nums tracking-[-0.02em] text-[var(--mnx-text-primary)] mt-1">
+          <div className="font-display text-[30px] font-semibold tabular-nums tracking-[-0.025em] text-[var(--mnx-text-primary)] mt-1 leading-none">
             {pendingTransferCount}
           </div>
-          <div className="text-[12px] text-[var(--mnx-text-muted)] mt-0.5">
-            Awaiting sign-off or receipt
+          <div className="text-[12px] text-[var(--mnx-accent)] font-medium mt-2 inline-flex items-center gap-1">
+            <span>Review active transfers</span>
+            <ChevronRightSmallIcon className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
           </div>
-        </div>
+        </button>
       </section>
 
-      {/* C & D. Priority Incident Queue + Appropriately Sized Network Map */}
-      <div className="grid grid-cols-1 xl:grid-cols-[410px_minmax(0,1fr)] gap-6 items-start">
-        {/* C. Priority Incident Queue */}
+      {/* C & D. Priority Incident Queue + Geographic Map */}
+      <div className="grid grid-cols-1 xl:grid-cols-[405px_minmax(0,1fr)] gap-6 items-start">
         <section
           aria-label="Priority incident queue"
           className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-hidden"
         >
           <div className="px-4 py-3.5 border-b border-[var(--mnx-border)] flex items-center justify-between gap-2">
-            <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-[var(--mnx-text-primary)]">
+            <h2 className="font-display text-[19px] font-semibold tracking-[-0.015em] text-[var(--mnx-text-primary)]">
               Priority Incident Queue
             </h2>
             <span className="text-[12px] font-medium text-[var(--mnx-text-muted)] tabular-nums">
-              03:00 AM Sim.
+              03:00 AM Scenario
             </span>
           </div>
 
           <div className="p-4 space-y-4">
             {stockout.immediateDeficitUnits > 0 ? (
-              <div className="p-4 rounded-lg bg-[var(--mnx-critical-soft)] border border-[var(--mnx-critical-border)] space-y-3">
+              <div className="p-4 rounded-md bg-[var(--mnx-surface)] border border-[var(--mnx-border)] border-l-[3px] border-l-[var(--mnx-critical)] space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12px] font-semibold text-[var(--mnx-critical-text)]">
+                  <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--mnx-critical-text)]">
+                    <span
+                      className="w-2 h-2 rounded-full bg-[var(--mnx-critical)] shrink-0"
+                      aria-hidden="true"
+                    />
                     Urgent Shortage · {decisionContext.deliveryDeadlineMinutes}-Minute Window
                   </span>
                   {activeTransfer && (
-                    <span className="px-2 py-0.5 rounded bg-[var(--mnx-surface)] border border-[var(--mnx-border)] text-[11.5px] font-medium text-[var(--mnx-text-primary)]">
+                    <span className="px-2 py-0.5 rounded bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[11px] font-mono font-medium text-[var(--mnx-text-primary)]">
                       {activeTransfer.status}
                     </span>
                   )}
@@ -214,45 +264,45 @@ export function OverviewWorkspace({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[var(--mnx-critical-border)]">
+                <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[var(--mnx-border)]">
                   <div>
-                    <div className="text-[11.5px] text-[var(--mnx-text-secondary)]">
+                    <div className="text-[12px] text-[var(--mnx-text-secondary)]">
                       Available
                     </div>
-                    <div className="text-[20px] font-semibold tabular-nums text-[var(--mnx-text-primary)]">
+                    <div className="font-display text-[26px] font-semibold tabular-nums text-[var(--mnx-text-primary)] leading-tight">
                       {stockout.usableUnreservedUnits}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11.5px] text-[var(--mnx-text-secondary)]">
+                    <div className="text-[12px] text-[var(--mnx-text-secondary)]">
                       Required
                     </div>
-                    <div className="text-[20px] font-semibold tabular-nums text-[var(--mnx-text-primary)]">
+                    <div className="font-display text-[26px] font-semibold tabular-nums text-[var(--mnx-text-primary)] leading-tight">
                       {stockout.immediateRequirementUnits}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11.5px] text-[var(--mnx-text-secondary)]">
+                    <div className="text-[12px] text-[var(--mnx-text-secondary)]">
                       Needed
                     </div>
-                    <div className="text-[20px] font-semibold tabular-nums text-[var(--mnx-critical-text)]">
+                    <div className="font-display text-[26px] font-semibold tabular-nums text-[var(--mnx-critical-text)] leading-tight">
                       {stockout.immediateDeficitUnits}
                     </div>
                   </div>
                 </div>
 
                 {recDonor && (
-                  <div className="p-3 rounded-md bg-[var(--mnx-surface)] border border-[var(--mnx-border)] space-y-1">
+                  <div className="p-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] space-y-1">
                     <div className="text-[12px] font-medium text-[var(--mnx-text-secondary)]">
                       Recommended next action
                     </div>
-                    <div className="text-[13.5px] font-medium text-[var(--mnx-text-primary)]">
+                    <div className="text-[13.5px] font-semibold text-[var(--mnx-text-primary)]">
                       Transfer {recDonor.recommendedTransferUnits}{" "}
                       {activeMedicine.unit}s from {recDonor.facilityName}
                     </div>
                     <div className="text-[12px] text-[var(--mnx-text-secondary)]">
-                      {recDonor.totalSimulatedArrivalMinutes} min estimated arrival (simulated) · Leaves{" "}
-                      {recDonor.safetyStockProtectedUnits} protected safety stock
+                      {recDonor.totalSimulatedArrivalMinutes} min estimated arrival (demo) · Protects{" "}
+                      {recDonor.safetyStockProtectedUnits} safety stock
                     </div>
                   </div>
                 )}
@@ -260,10 +310,14 @@ export function OverviewWorkspace({
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={onOpenEmergencyCentre}
+                    onClick={() => onOpenEmergencyCentre()}
                     className="flex-1 min-h-[44px] px-3.5 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
                   >
-                    Review &amp; Approve Transfer
+                    {activeTransfer?.status === "PROPOSED"
+                      ? "Review & Approve Transfer"
+                      : activeTransfer
+                        ? "Continue Transfer Workflow"
+                        : "Open Emergency Centre"}
                   </button>
                   <button
                     type="button"
@@ -272,7 +326,7 @@ export function OverviewWorkspace({
                     }
                     className="min-h-[44px] px-3 rounded-md bg-[var(--mnx-surface)] hover:bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13px] font-medium text-[var(--mnx-text-primary)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
                   >
-                    Medicine Passport
+                    View Passport
                   </button>
                 </div>
               </div>
@@ -286,15 +340,14 @@ export function OverviewWorkspace({
                 </p>
                 <button
                   type="button"
-                  onClick={onOpenEmergencyCentre}
-                  className="text-[13px] font-medium text-[var(--mnx-primary)] hover:underline"
+                  onClick={() => onOpenEmergencyCentre()}
+                  className="text-[13px] font-medium text-[var(--mnx-accent)] hover:underline"
                 >
                   Open Emergency Centre for another request
                 </button>
               </div>
             )}
 
-            {/* Secondary Watchlist Preview */}
             <div className="pt-2 border-t border-[var(--mnx-border)] space-y-2">
               <div className="text-[12.5px] font-semibold text-[var(--mnx-text-secondary)]">
                 Other Items Requiring Review
@@ -319,9 +372,9 @@ export function OverviewWorkspace({
                     onClick={() =>
                       onOpenPassport(alert.facilityId, alert.medicineId)
                     }
-                    className="text-[12.5px] font-medium text-[var(--mnx-primary)] hover:underline shrink-0"
+                    className="text-[12.5px] font-medium text-[var(--mnx-accent)] hover:underline shrink-0"
                   >
-                    Review
+                    Passport
                   </button>
                 </div>
               ))}
@@ -329,7 +382,6 @@ export function OverviewWorkspace({
           </div>
         </section>
 
-        {/* D. Network Map */}
         <NetworkMapCanvas
           facilities={facilities}
           medicines={medicines}
@@ -342,10 +394,11 @@ export function OverviewWorkspace({
           onSelectFacility={onSelectMapFacility}
           activeTransfer={activeTransfer}
           facilityUsableMap={facilityUsableMap}
-          onOpenFacilityDetails={(facId) =>
-            onOpenPassport(facId, activeMedicine.id)
-          }
-          heightClass="h-[235px] sm:h-[340px] lg:h-[440px]"
+          theme={theme}
+          onViewInventory={(facId, medId) => onOpenPassport(facId, medId)}
+          onViewFacility={onViewFacility}
+          onReviewTransfer={(donorId) => onOpenEmergencyCentre(donorId)}
+          heightClass="h-[310px] sm:h-[360px] lg:h-[420px]"
         />
       </div>
 
@@ -356,13 +409,13 @@ export function OverviewWorkspace({
           className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-hidden"
         >
           <div className="px-4 py-3 border-b border-[var(--mnx-border)] flex items-center justify-between">
-            <h2 className="text-[16px] font-semibold text-[var(--mnx-text-primary)]">
+            <h2 className="font-display text-[17px] font-semibold text-[var(--mnx-text-primary)]">
               Recent Operational Activity
             </h2>
             <button
               type="button"
-              onClick={() => onNavigateModule("transfers")}
-              className="text-[13px] font-medium text-[var(--mnx-primary)] hover:underline"
+              onClick={() => onNavigateModule("transfers", "requests")}
+              className="text-[13px] font-medium text-[var(--mnx-accent)] hover:underline"
             >
               All transfers
             </button>
@@ -397,13 +450,13 @@ export function OverviewWorkspace({
           className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-hidden"
         >
           <div className="px-4 py-3 border-b border-[var(--mnx-border)] flex items-center justify-between">
-            <h2 className="text-[16px] font-semibold text-[var(--mnx-text-primary)]">
+            <h2 className="font-display text-[17px] font-semibold text-[var(--mnx-text-primary)]">
               Stock Reorder &amp; Upcoming Risks
             </h2>
             <button
               type="button"
-              onClick={() => onNavigateModule("procurement")}
-              className="text-[13px] font-medium text-[var(--mnx-primary)] hover:underline"
+              onClick={() => onNavigateModule("procurement", "recommendations")}
+              className="text-[13px] font-medium text-[var(--mnx-accent)] hover:underline"
             >
               View procurement
             </button>

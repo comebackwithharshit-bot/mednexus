@@ -55,6 +55,7 @@ export interface MedicineDefinition {
   readonly unit: MedicineUnit;
   readonly storageRequirement: StorageRequirement;
   readonly criticalityTier: CriticalityTier;
+  readonly category?: string;
   readonly minShelfLifeDaysForTransfer: number;
   readonly isSimulated: true;
 }
@@ -337,7 +338,9 @@ export type AuditAction =
   | "TRANSFER_RECEIVED"
   | "INVENTORY_RECONCILED"
   | "TRANSFER_REJECTED"
-  | "TRANSFER_CANCELLED";
+  | "TRANSFER_CANCELLED"
+  | "MEDICINE_ADDED"
+  | "STOCK_RECEIVED";
 
 export interface AuditEvent {
   readonly id: string;
