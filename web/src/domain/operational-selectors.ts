@@ -92,4 +92,3 @@ export function selectProcurementAlerts(simState: SimulationNetworkState) {
     })
     .filter((x) => x.recommendation.actionRequired);
 }
-
