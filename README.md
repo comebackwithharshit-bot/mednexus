@@ -200,14 +200,15 @@ npm run lint               # ESLint checks
 npm run build              # Production Next.js build (Turbopack)
 ```
 
-- **Newly Executed Local Suite (`npm run typecheck`, `npm test`, `npm run lint`, `npm run build`):**
+- **Verified isolated clean-checkout suite (December 10, 2026; `npm run typecheck`, `npm test`, `npm run lint`, `npm run build`):**
   - `npm run typecheck`: Passed (`0` errors)
-  - `npm test`: **38 / 38 passed** across 6 suites (`20` core domain tests in `engine.test.ts`, `11` Supabase foundation/mapper/RLS helper tests in `supabase-foundation.test.ts`, and `7` Phase 3/4 Copilot validation/auth/guest-isolation/fallback tests in `copilot-ai.test.ts`)
+  - `npm test`: **50 / 50 passed** across 8 suites (32 domain and regression tests, 11 Supabase foundation tests, and 7 Copilot tests).
   - `npm run lint`: Passed (`0` errors, `0` warnings)
   - `npm run build`: Passed (`Next.js 16.5.1` production bundle including `ƒ /api/copilot`, `◐ /`, `◐ /passport/[medicineId]`)
+- **Release refinements:** Shared donor eligibility rules enforce safety stock, compatible storage and valid quantities; dispatch revalidates allocation totals and usable batches. Dashboard selectors and projected shortage coverage are separated from the app shell. The portable test runner uses isolated temporary directories. Clean-checkout typecheck generates Next.js route types. HTTP smoke checks confirmed the home page and Medicine Passport on the isolated production build; full interactive browser and live database tests were not repeated.
 - **Previously Executed Remote Integration Suite (`npm run test:integration`):**
   - **4 / 4 passed** against the live Supabase project (`axruajknginmufigkzql`) verifying anonymous rejection, direct DML/cross-facility denial, emergency deadline/idempotency constraints, `receiveStock` persistence, separation of duties on transfer approval, and end-to-end isolated inventory conservation (`52` units preserved). *(Opt-in via `RUN_SUPABASE_INTEGRATION=1`; not re-run during release packaging to avoid creating additional remote test rows.)*
-- **Live Gemini Smoke & Browser Verification:**
+- **Previously executed live Gemini smoke & browser verification (original release; not repeated for this revision):**
   - Verified live `POST /api/copilot` responses using `gemini-3.5-flash-lite` (HTTP `200`, `source: "gemini"`, zero console errors).
 
 ---
