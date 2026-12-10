@@ -3,14 +3,14 @@
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --mnx-canvas: #F5F7F6;
+  --mnx-canvas: #F0F4F2;
   --mnx-surface: #FFFFFF;
   --mnx-surface-secondary: #EDF2EF;
   --mnx-surface-hover: #E3EBE6;
   --mnx-text-primary: #182720;
   --mnx-text-secondary: #53665C;
   --mnx-text-muted: #5C7065;
-  --mnx-border: #DCE5DF;
+  --mnx-border: #D8E4DE;
   --mnx-border-strong: #C2D0C7;
   --mnx-primary: #174E49;
   --mnx-primary-hover: #113C38;
@@ -209,4 +209,51 @@ body {
 .mnx-decision-progress::-moz-progress-bar {
   background: var(--mnx-positive);
   border-radius: 9999px;
+}
+
+/* Clinical command centre palette. Kept scoped to the overview and navigation. */
+:root {
+  --mnx-command-deep: #102D29;
+  --mnx-command-mint: #BDF3D4;
+  --mnx-command-muted: #A5D8BD;
+  --mnx-command-text: #D3E5DD;
+  --mnx-command-panel: #24443D;
+  --mnx-command-border: #3D6256;
+}
+.mnx-command-hero {
+  background: var(--mnx-command-deep);
+  color: #FFFFFF;
+}
+.mnx-command-primary {
+  background: var(--mnx-command-mint);
+  color: var(--mnx-command-deep);
+}
+.mnx-command-primary:hover { background: #D4FBE5; }
+.mnx-command-secondary { background: #285047; color: #FFFFFF; }
+.mnx-command-secondary:hover { background: #365F54; }
+.mnx-command-hero .mnx-decision-progress { background: var(--mnx-command-panel); }
+.mnx-command-hero .mnx-decision-progress::-webkit-progress-bar { background: var(--mnx-command-panel); }
+.mnx-command-hero .mnx-decision-progress::-webkit-progress-value { background: var(--mnx-command-mint); }
+.mnx-command-hero .mnx-decision-progress::-moz-progress-bar { background: var(--mnx-command-mint); }
+
+/* Local variable overrides retain all existing sidebar actions and both theme modes. */
+.mnx-clinical-sidebar {
+  --mnx-surface: #102D29;
+  --mnx-surface-secondary: #24443D;
+  --mnx-surface-hover: #285047;
+  --mnx-text-primary: #F1F8F4;
+  --mnx-text-secondary: #D3E5DD;
+  --mnx-text-muted: #A4C4B6;
+  --mnx-border: #34564D;
+  --mnx-border-strong: #537D6F;
+  --mnx-primary: #BDF3D4;
+  --mnx-primary-soft: #285047;
+  --mnx-primary-border: #426F60;
+  --mnx-accent: #BDF3D4;
+  --mnx-focus: #BDF3D4;
+  --mnx-on-primary: #102D29;
+  --mnx-critical: #F4ABA5;
+  --mnx-critical-text: #FFD0CC;
+  --mnx-critical-soft: #402825;
+  --mnx-critical-border: #80524B;
 }

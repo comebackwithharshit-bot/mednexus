@@ -84,35 +84,35 @@ export function OverviewWorkspace({
   const [introDismissed, setIntroDismissed] = useState(false);
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1480px] w-full mx-auto space-y-5">
+    <div className="p-4 sm:p-6 max-w-[1480px] w-full mx-auto space-y-4">
       {/* A. Page Heading + Value Proposition */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="mnx-command-hero flex flex-wrap items-center justify-between gap-5 rounded-[14px] p-5 sm:p-6 min-h-[146px]">
         <div>
           <div className="flex flex-wrap items-center gap-2 mb-1">
-            <span className="text-[12px] font-medium text-[var(--mnx-text-muted)]">
-              Navi Mumbai Regional Network · Demonstration Data
+            <span className="text-[11px] font-semibold tracking-[0.07em] uppercase text-[var(--mnx-command-muted)]">
+              Navi Mumbai / Regional medicine network · Simulation
             </span>
           </div>
-          <h1 className="font-display text-[32px] lg:text-[34px] font-bold tracking-[-0.03em] text-[var(--mnx-text-primary)] leading-none text-balance">
+          <h1 className="text-[32px] lg:text-[38px] font-bold tracking-[-0.035em] text-white leading-[1.12] text-balance">
             Network intelligence.
           </h1>
-          <p className="text-[15px] text-[var(--mnx-text-secondary)] mt-2">
-            Predict shortages. Connect resources. Protect medicine availability.
+          <p className="text-[15px] text-[var(--mnx-command-text)] mt-2">
+            Predict shortages. Coordinate resources. Protect medicine availability.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-col-reverse gap-2.5 w-full sm:w-auto sm:min-w-[230px]">
           <button
             type="button"
             onClick={() => onNavigateModule("medicine-inventory", "all-medicines")}
-            className="h-10 px-3.5 rounded-md bg-[var(--mnx-surface)] hover:bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[13.5px] font-medium text-[var(--mnx-text-primary)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+            className="mnx-command-secondary min-h-[42px] px-4 rounded-[7px] text-[13.5px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-command-mint)]"
           >
             Manage Inventory
           </button>
           <button
             type="button"
             onClick={() => onOpenEmergencyCentre()}
-            className="h-10 px-4 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
+            className="mnx-command-primary min-h-[42px] px-4 rounded-[7px] text-[13.5px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             Open Emergency Centre
           </button>
@@ -139,17 +139,17 @@ export function OverviewWorkspace({
       {/* B. Interactive Operational Summary Strip */}
       <section
         aria-label="Network operational summary"
-        className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--mnx-border)] overflow-hidden shadow-[var(--mnx-shadow-sm)]"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3"
       >
         <button
           type="button"
           onClick={() => onNavigateModule("hospital-network", "facilities")}
-          className="group p-4 text-left hover:bg-[var(--mnx-surface-secondary)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
+          className="group min-w-0 min-h-[112px] p-3.5 sm:p-4 text-left bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] hover:border-[var(--mnx-primary-border)] hover:bg-[var(--mnx-surface-secondary)] shadow-[var(--mnx-shadow-sm)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
         >
           <div className="text-[12.5px] font-medium text-[var(--mnx-text-secondary)]">
             Connected hospitals
           </div>
-          <div className="font-display text-[30px] font-semibold tabular-nums tracking-[-0.025em] text-[var(--mnx-text-primary)] mt-1 leading-none">
+          <div className="text-[32px] font-bold tabular-nums tracking-[-0.03em] text-[var(--mnx-text-primary)] mt-1 leading-none">
             {facilities.length}
           </div>
           <div className="text-[12px] text-[var(--mnx-accent)] font-medium mt-2 inline-flex items-center gap-1">
@@ -161,13 +161,13 @@ export function OverviewWorkspace({
         <button
           type="button"
           onClick={() => onNavigateModule("predictive-intelligence", "forecasts")}
-          className="group p-4 text-left hover:bg-[var(--mnx-surface-secondary)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
+          className="group min-w-0 min-h-[112px] p-3.5 sm:p-4 text-left bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] hover:border-[var(--mnx-primary-border)] hover:bg-[var(--mnx-surface-secondary)] shadow-[var(--mnx-shadow-sm)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
         >
           <div className="text-[12.5px] font-medium text-[var(--mnx-text-secondary)]">
             Critical stockout risks
           </div>
           <div
-            className={`font-display text-[30px] font-semibold tabular-nums tracking-[-0.025em] mt-1 leading-none ${
+            className={`text-[32px] font-bold tabular-nums tracking-[-0.03em] mt-1 leading-none ${
               criticalStockoutCount > 0
                 ? "text-[var(--mnx-critical-text)]"
                 : "text-[var(--mnx-positive-text)]"
@@ -184,13 +184,13 @@ export function OverviewWorkspace({
         <button
           type="button"
           onClick={() => onNavigateModule("medicine-inventory", "expiring-soon")}
-          className="group p-4 text-left hover:bg-[var(--mnx-surface-secondary)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
+          className="group min-w-0 min-h-[112px] p-3.5 sm:p-4 text-left bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] hover:border-[var(--mnx-primary-border)] hover:bg-[var(--mnx-surface-secondary)] shadow-[var(--mnx-shadow-sm)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
         >
           <div className="text-[12.5px] font-medium text-[var(--mnx-text-secondary)]">
             Expiry risks
           </div>
           <div
-            className={`font-display text-[30px] font-semibold tabular-nums tracking-[-0.025em] mt-1 leading-none ${
+            className={`text-[32px] font-bold tabular-nums tracking-[-0.03em] mt-1 leading-none ${
               expiryRiskCount > 0
                 ? "text-[var(--mnx-warning-text)]"
                 : "text-[var(--mnx-positive-text)]"
@@ -207,12 +207,12 @@ export function OverviewWorkspace({
         <button
           type="button"
           onClick={() => onNavigateModule("transfers", "requests")}
-          className="group p-4 text-left hover:bg-[var(--mnx-surface-secondary)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
+          className="group min-w-0 min-h-[112px] p-3.5 sm:p-4 text-left bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] hover:border-[var(--mnx-primary-border)] hover:bg-[var(--mnx-surface-secondary)] shadow-[var(--mnx-shadow-sm)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
         >
           <div className="text-[12.5px] font-medium text-[var(--mnx-text-secondary)]">
             Pending transfers
           </div>
-          <div className="font-display text-[30px] font-semibold tabular-nums tracking-[-0.025em] text-[var(--mnx-text-primary)] mt-1 leading-none">
+          <div className="text-[32px] font-bold tabular-nums tracking-[-0.03em] text-[var(--mnx-text-primary)] mt-1 leading-none">
             {pendingTransferCount}
           </div>
           <div className="text-[12px] text-[var(--mnx-accent)] font-medium mt-2 inline-flex items-center gap-1">
@@ -223,10 +223,10 @@ export function OverviewWorkspace({
       </section>
 
       {/* C & D. Priority Incident Queue + Geographic Map */}
-      <div className="grid grid-cols-1 xl:grid-cols-[405px_minmax(0,1fr)] gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(350px,0.62fr)_minmax(0,1fr)] gap-4 items-start">
         <section
           aria-label="Priority incident queue"
-          className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-hidden"
+          className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-xl overflow-hidden shadow-[var(--mnx-shadow-sm)]"
         >
           <div className="px-4 py-3.5 border-b border-[var(--mnx-border)] flex items-center justify-between gap-2">
             <h2 className="font-display text-[19px] font-semibold tracking-[-0.015em] text-[var(--mnx-text-primary)]">
@@ -264,12 +264,12 @@ export function OverviewWorkspace({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[var(--mnx-border)]">
+                <div className="grid grid-cols-3 gap-2 p-3 rounded-lg bg-[var(--mnx-canvas)]">
                   <div>
                     <div className="text-[12px] text-[var(--mnx-text-secondary)]">
                       Available
                     </div>
-                    <div className="font-display text-[26px] font-semibold tabular-nums text-[var(--mnx-text-primary)] leading-tight">
+                    <div className="text-[26px] font-bold tabular-nums text-[var(--mnx-text-primary)] leading-tight">
                       {stockout.usableUnreservedUnits}
                     </div>
                   </div>
@@ -277,7 +277,7 @@ export function OverviewWorkspace({
                     <div className="text-[12px] text-[var(--mnx-text-secondary)]">
                       Required
                     </div>
-                    <div className="font-display text-[26px] font-semibold tabular-nums text-[var(--mnx-text-primary)] leading-tight">
+                    <div className="text-[26px] font-bold tabular-nums text-[var(--mnx-text-primary)] leading-tight">
                       {stockout.immediateRequirementUnits}
                     </div>
                   </div>
@@ -285,7 +285,7 @@ export function OverviewWorkspace({
                     <div className="text-[12px] text-[var(--mnx-text-secondary)]">
                       Needed
                     </div>
-                    <div className="font-display text-[26px] font-semibold tabular-nums text-[var(--mnx-critical-text)] leading-tight">
+                    <div className="text-[26px] font-bold tabular-nums text-[var(--mnx-critical-text)] leading-tight">
                       {stockout.immediateDeficitUnits}
                     </div>
                   </div>
@@ -384,7 +384,7 @@ export function OverviewWorkspace({
           onViewInventory={(facId, medId) => onOpenPassport(facId, medId)}
           onViewFacility={onViewFacility}
           onReviewTransfer={(donorId) => onOpenEmergencyCentre(donorId)}
-          heightClass="h-[310px] sm:h-[360px] lg:h-[420px]"
+          heightClass="h-[310px] sm:h-[360px] lg:h-[400px]"
         />
       </div>
 
@@ -392,7 +392,7 @@ export function OverviewWorkspace({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <section
           aria-label="Recent operational activity"
-          className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-hidden"
+          className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-xl overflow-hidden shadow-[var(--mnx-shadow-sm)]"
         >
           <div className="px-4 py-3 border-b border-[var(--mnx-border)] flex items-center justify-between">
             <h2 className="font-display text-[17px] font-semibold text-[var(--mnx-text-primary)]">
@@ -436,7 +436,7 @@ export function OverviewWorkspace({
 
         <section
           aria-label="Upcoming stock and procurement risks"
-          className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-hidden"
+          className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-xl overflow-hidden shadow-[var(--mnx-shadow-sm)]"
         >
           <div className="px-4 py-3 border-b border-[var(--mnx-border)] flex items-center justify-between">
             <h2 className="font-display text-[17px] font-semibold text-[var(--mnx-text-primary)]">

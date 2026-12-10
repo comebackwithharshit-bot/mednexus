@@ -487,7 +487,7 @@ export function NetworkMapCanvas({
   return (
     <section
       aria-label="Navi Mumbai hospital network visualization"
-      className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg overflow-hidden flex flex-col"
+      className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-xl overflow-hidden flex flex-col shadow-[var(--mnx-shadow-sm)]"
     >
       {/* Toolbar */}
       <div className="px-4 py-3 border-b border-[var(--mnx-border)] flex flex-wrap items-center justify-between gap-2.5 bg-[var(--mnx-surface)]">

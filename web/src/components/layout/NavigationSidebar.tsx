@@ -88,12 +88,12 @@ export function NavigationSidebar({
                 <div className="text-left min-w-0">
                   <div
                     translate="no"
-                    className="font-display text-[20px] font-bold tracking-[-0.025em] text-[var(--mnx-text-primary)] leading-none"
+                    className="text-[20px] font-bold tracking-[-0.025em] text-[var(--mnx-command-mint)] leading-none"
                   >
                     MEDNEXUS
                   </div>
                   <div className="text-[11px] font-medium text-[var(--mnx-text-muted)] leading-snug mt-0.5 whitespace-nowrap">
-                    Healthcare Supply Intelligence
+                    Supply intelligence
                   </div>
                 </div>
               )}
@@ -266,7 +266,7 @@ export function NavigationSidebar({
     <>
       <aside
         aria-label="Primary navigation"
-        className={`hidden md:flex flex-col shrink-0 sticky top-0 h-screen bg-[var(--mnx-surface)] border-r border-[var(--mnx-border)] transition-[width] duration-200 ease-out ${
+        className={`mnx-clinical-sidebar hidden md:flex flex-col shrink-0 sticky top-0 h-screen bg-[var(--mnx-surface)] border-r border-[var(--mnx-border)] transition-[width] duration-200 ease-out ${
           collapsed ? "w-[68px]" : "w-[252px]"
         }`}
       >
@@ -285,7 +285,7 @@ export function NavigationSidebar({
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative w-[272px] max-w-[85vw] bg-[var(--mnx-surface)] border-r border-[var(--mnx-border)] h-full overflow-y-auto overscroll-contain z-10">
+          <aside className="mnx-clinical-sidebar relative w-[272px] max-w-[85vw] bg-[var(--mnx-surface)] border-r border-[var(--mnx-border)] h-full overflow-y-auto overscroll-contain z-10">
             {renderSidebarBody(true)}
           </aside>
         </div>
