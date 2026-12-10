@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   createInitialSimulationState,
@@ -133,6 +133,7 @@ export function MednexusApp({ initialBootstrap }: MednexusAppProps) {
     () => initialBootstrap?.loadError ?? null
   );
   const [transferBusy, setTransferBusy] = useState(false);
+  const connectedMutationInFlight = useRef(false);
 
   const simState =
     workspaceMode === "connected" && connectedSnapshot
@@ -617,6 +618,8 @@ export function MednexusApp({ initialBootstrap }: MednexusAppProps) {
   ) => {
     const repo = requireConnectedRepo();
     if (!repo) return;
+    if (connectedMutationInFlight.current) return;
+    connectedMutationInFlight.current = true;
     setWorkflowError(null);
     setTransferBusy(true);
     try {
@@ -632,7 +635,10 @@ export function MednexusApp({ initialBootstrap }: MednexusAppProps) {
         return;
       }
       await refreshConnectedWorkspace();
+    } catch {
+      setWorkflowError("The connected operation could not be confirmed. Refresh the workspace before retrying.");
     } finally {
+      connectedMutationInFlight.current = false;
       setTransferBusy(false);
     }
   };
@@ -686,6 +692,8 @@ export function MednexusApp({ initialBootstrap }: MednexusAppProps) {
     const repo = requireConnectedRepo();
     if (!repo || !connectedSnapshot) return;
 
+    if (connectedMutationInFlight.current) return;
+    connectedMutationInFlight.current = true;
     setWorkflowError(null);
     setTransferBusy(true);
     try {
@@ -737,7 +745,10 @@ export function MednexusApp({ initialBootstrap }: MednexusAppProps) {
 
       setSelectedDonorId(donorId);
       await refreshConnectedWorkspace();
+    } catch {
+      setWorkflowError("The connected operation could not be confirmed. Refresh the workspace before retrying.");
     } finally {
+      connectedMutationInFlight.current = false;
       setTransferBusy(false);
     }
   };
@@ -852,6 +863,8 @@ export function MednexusApp({ initialBootstrap }: MednexusAppProps) {
     const repo = requireConnectedRepo();
     if (!repo || !connectedSnapshot) return false;
 
+    if (connectedMutationInFlight.current) return false;
+    connectedMutationInFlight.current = true;
     setWorkflowError(null);
     setTransferBusy(true);
     try {
@@ -863,7 +876,11 @@ export function MednexusApp({ initialBootstrap }: MednexusAppProps) {
       }
       await refreshConnectedWorkspace();
       return true;
+    } catch {
+      setWorkflowError("The connected operation could not be confirmed. Refresh the workspace before retrying.");
+      return false;
     } finally {
+      connectedMutationInFlight.current = false;
       setTransferBusy(false);
     }
   };

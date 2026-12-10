@@ -17,6 +17,7 @@ import type {
 import type { NavModuleId, ThemeAppearance } from "../types";
 import { NetworkMapCanvas } from "../command-centre/NetworkMapCanvas";
 import { ChevronRightSmallIcon } from "../icons/MedicalIcons";
+import { IncidentDecisionSummary } from "./IncidentDecisionSummary";
 
 interface OverviewWorkspaceProps {
   readonly facilities: readonly HospitalFacility[];
@@ -81,7 +82,6 @@ export function OverviewWorkspace({
   onViewFacility,
 }: OverviewWorkspaceProps) {
   const [introDismissed, setIntroDismissed] = useState(false);
-  const recDonor = decisionContext.recommendedDonor;
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-[1480px] w-full mx-auto space-y-5">
@@ -139,7 +139,7 @@ export function OverviewWorkspace({
       {/* B. Interactive Operational Summary Strip */}
       <section
         aria-label="Network operational summary"
-        className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--mnx-border)] overflow-hidden"
+        className="bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-lg grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--mnx-border)] overflow-hidden shadow-[var(--mnx-shadow-sm)]"
       >
         <button
           type="button"
@@ -239,7 +239,7 @@ export function OverviewWorkspace({
 
           <div className="p-4 space-y-4">
             {stockout.immediateDeficitUnits > 0 ? (
-              <div className="p-4 rounded-md bg-[var(--mnx-surface)] border border-[var(--mnx-border)] border-l-[3px] border-l-[var(--mnx-critical)] space-y-3.5">
+              <div className="p-4 rounded-md bg-[var(--mnx-surface)] border border-[var(--mnx-critical-border)] border-l-[3px] border-l-[var(--mnx-critical)] space-y-3.5 shadow-[var(--mnx-shadow-sm)]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--mnx-critical-text)]">
                     <span
@@ -291,21 +291,7 @@ export function OverviewWorkspace({
                   </div>
                 </div>
 
-                {recDonor && (
-                  <div className="p-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] space-y-1">
-                    <div className="text-[12px] font-medium text-[var(--mnx-text-secondary)]">
-                      Recommended next action
-                    </div>
-                    <div className="text-[13.5px] font-semibold text-[var(--mnx-text-primary)]">
-                      Transfer {recDonor.recommendedTransferUnits}{" "}
-                      {activeMedicine.unit}s from {recDonor.facilityName}
-                    </div>
-                    <div className="text-[12px] text-[var(--mnx-text-secondary)]">
-                      {recDonor.totalSimulatedArrivalMinutes} min estimated arrival (demo) · Protects{" "}
-                      {recDonor.safetyStockProtectedUnits} safety stock
-                    </div>
-                  </div>
-                )}
+                <IncidentDecisionSummary context={decisionContext} />
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
@@ -421,6 +407,9 @@ export function OverviewWorkspace({
             </button>
           </div>
           <ul className="divide-y divide-[var(--mnx-border)]">
+            {auditEvents.length === 0 && (
+              <li className="px-4 py-5 text-[13px] text-[var(--mnx-text-secondary)]">No recorded transfer activity yet. Authorized actions will appear here.</li>
+            )}
             {[...auditEvents]
               .reverse()
               .slice(0, 4)
@@ -462,6 +451,9 @@ export function OverviewWorkspace({
             </button>
           </div>
           <ul className="divide-y divide-[var(--mnx-border)]">
+            {procurementAlerts.length === 0 && (
+              <li className="px-4 py-5 text-[13px] text-[var(--mnx-text-secondary)]">No reorder actions indicated by the current planning data.</li>
+            )}
             {procurementAlerts.slice(0, 4).map((item) => (
               <li
                 key={`${item.facilityName}-${item.medicineName}`}

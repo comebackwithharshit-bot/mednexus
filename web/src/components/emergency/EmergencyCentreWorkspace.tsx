@@ -235,8 +235,8 @@ export function EmergencyCentreWorkspace({
       setQtyError("Select an eligible donor with available transferable stock.");
       return;
     }
-    const parsed = Number.parseInt(transferQtyInput, 10);
-    if (!Number.isInteger(parsed) || parsed <= 0) {
+    const parsed = Number(transferQtyInput);
+    if (!transferQtyInput.trim() || !Number.isSafeInteger(parsed) || parsed <= 0) {
       setQtyError("Enter a positive whole number.");
       return;
     }
@@ -388,11 +388,9 @@ export function EmergencyCentreWorkspace({
                   max={500}
                   value={requiredUnits}
                   onChange={(e) => {
-                    const val = Number.parseInt(e.target.value, 10);
-                    setCustomReqOverride({
-                      key: pairKey,
-                      units: Number.isNaN(val) ? 0 : Math.max(0, val),
-                    });
+                    const val = Number(e.target.value);
+                    if (!Number.isSafeInteger(val) || val < 0 || val > 500) return;
+                    setCustomReqOverride({ key: pairKey, units: val });
                   }}
                   className="w-full h-10 px-3 rounded-md bg-[var(--mnx-surface-secondary)] border border-[var(--mnx-border)] text-[14px] tabular-nums text-[var(--mnx-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--mnx-focus)]"
                 />

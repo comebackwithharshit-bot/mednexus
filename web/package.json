@@ -8,8 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "tsc --outDir /tmp/mednexus-domain-test --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck src/domain/__tests__/engine.test.ts src/lib/supabase/__tests__/supabase-foundation.test.ts src/lib/ai/__tests__/copilot-ai.test.ts && NODE_PATH=./node_modules node --test /tmp/mednexus-domain-test/domain/__tests__/engine.test.js /tmp/mednexus-domain-test/lib/supabase/__tests__/supabase-foundation.test.js /tmp/mednexus-domain-test/lib/ai/__tests__/copilot-ai.test.js",
-    "test:integration": "tsc --outDir /tmp/mednexus-integration-test --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck src/lib/supabase/__tests__/remote-integration.test.ts && NODE_PATH=./node_modules node --test /tmp/mednexus-integration-test/lib/supabase/__tests__/remote-integration.test.js"
+    "test": "node scripts/run-tests.mjs",
+    "test:integration": "node scripts/run-tests.mjs --integration"
   },
   "dependencies": {
     "@google/genai": "3.8.0",

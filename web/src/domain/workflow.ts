@@ -9,6 +9,7 @@
 
 import {
   getBatchUnreservedUnits,
+  isBatchExpired,
   sortBatchesFefo,
 } from "./expiry";
 import { assessTransferableStock } from "./transfer-eligibility";
@@ -40,6 +41,8 @@ export type WorkflowErrorCode =
   | "MISSING_DONOR_POLICY"
   | "INCOMPATIBLE_STORAGE"
   | "SAFETY_STOCK_VIOLATION"
+  | "INVALID_BATCH_ALLOCATION"
+  | "BATCH_NO_LONGER_USABLE"
   | "INSUFFICIENT_USABLE_INVENTORY"
   | "NEGATIVE_INVENTORY_PREVENTED"
   | "MISSING_RESERVATION"
@@ -484,21 +487,40 @@ export function dispatchTransfer(params: {
     );
   }
 
+  const medicine = state.medicines.find((m) => m.id === existing.medicineId);
+  if (!medicine) {
+    return fail("MEDICINE_NOT_FOUND", `Unknown medicine: ${existing.medicineId}`);
+  }
   const allocationByBatchId = new Map<string, number>();
+  let allocatedUnits = 0;
   for (const alloc of existing.batchAllocations) {
+    if (!Number.isSafeInteger(alloc.units) || alloc.units <= 0 || allocationByBatchId.has(alloc.batchId)) {
+      return fail("INVALID_BATCH_ALLOCATION", "Dispatch requires unique batch allocations with positive integer quantities.");
+    }
     allocationByBatchId.set(alloc.batchId, alloc.units);
+    allocatedUnits += alloc.units;
+  }
+  if (allocatedUnits !== existing.requestedUnits || reservation.reservedUnits !== allocatedUnits ||
+      reservation.batchAllocations.length !== allocationByBatchId.size ||
+      new Set(reservation.batchAllocations.map((alloc) => alloc.batchId)).size !== allocationByBatchId.size ||
+      reservation.batchAllocations.some((alloc) => allocationByBatchId.get(alloc.batchId) !== alloc.units)) {
+    return fail("INVALID_BATCH_ALLOCATION", "Reserved and authorized allocation totals do not match.");
   }
 
-  for (const batch of state.batches) {
-    const deduct = allocationByBatchId.get(batch.id);
-    if (!deduct) {
-      continue;
+  // Validate every allocation before mutating any stock (matches the transactional dispatch guard).
+  const batchById = new Map(state.batches.map((batch) => [batch.id, batch]));
+  for (const [batchId, deduct] of allocationByBatchId) {
+    const batch = batchById.get(batchId);
+    if (!batch || batch.facilityId !== existing.fromFacilityId || batch.medicineId !== existing.medicineId) {
+      return fail("INVALID_BATCH_ALLOCATION", `Allocated batch ${batchId} is missing or does not belong to the donor and medicine.`);
     }
-    if (batch.quantity - deduct < 0 || batch.reservedQuantity - deduct < 0) {
-      return fail(
-        "NEGATIVE_INVENTORY_PREVENTED",
-        `Dispatch would produce negative inventory or reserved balance on batch ${batch.id}.`
-      );
+    if (batch.status !== "usable" || isBatchExpired(batch, timestampIso) ||
+        batch.storageType !== medicine.storageRequirement) {
+      return fail("BATCH_NO_LONGER_USABLE", `Allocated batch ${batch.lotNumber} is no longer usable for dispatch.`);
+    }
+    if (!Number.isSafeInteger(batch.quantity) || !Number.isSafeInteger(batch.reservedQuantity) ||
+        batch.quantity < deduct || batch.reservedQuantity < deduct) {
+      return fail("NEGATIVE_INVENTORY_PREVENTED", `Dispatch would produce an invalid balance on batch ${batch.id}.`);
     }
   }
 

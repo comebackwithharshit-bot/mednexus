@@ -190,3 +190,23 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Native progress keeps projected coverage accessible without dynamic CSS or chart libraries. */
+.mnx-decision-progress {
+  appearance: none;
+  border: 0;
+  background: var(--mnx-border-strong);
+  color: var(--mnx-positive);
+}
+.mnx-decision-progress::-webkit-progress-bar {
+  background: var(--mnx-border-strong);
+  border-radius: 9999px;
+}
+.mnx-decision-progress::-webkit-progress-value {
+  background: var(--mnx-positive);
+  border-radius: 9999px;
+}
+.mnx-decision-progress::-moz-progress-bar {
+  background: var(--mnx-positive);
+  border-radius: 9999px;
+}

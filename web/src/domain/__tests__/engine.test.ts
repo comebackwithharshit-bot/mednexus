@@ -1097,6 +1097,39 @@ describe("Transfer safety regression suite", () => {
     assert.equal(candidate.eligibleTransferableUnits, 0);
   });
 
+  it("rejects dispatch when an allocated batch expires after reservation", () => {
+    const reserved = reserve(approvedState());
+    assert.ok(reserved.ok);
+    const expired = { ...reserved.state, batches: reserved.state.batches.map((batch) =>
+      reserved.transfer.batchAllocations.some((alloc) => alloc.batchId === batch.id)
+        ? { ...batch, expiryDateIso: reserved.state.simulationClockIso } : batch) };
+    const result = dispatchTransfer({ state: expired, transferId: "tr-safety", actor: "Dispatcher" });
+    assert.ok(!result.ok);
+    assert.equal(result.code, "BATCH_NO_LONGER_USABLE");
+    assert.equal(expired.transfers.find((t) => t.id === "tr-safety")?.status, "RESERVED");
+  });
+
+  it("rejects dispatch when an allocated batch disappears", () => {
+    const reserved = reserve(approvedState());
+    assert.ok(reserved.ok);
+    const missing = { ...reserved.state, batches: reserved.state.batches.filter((batch) =>
+      !reserved.transfer.batchAllocations.some((alloc) => alloc.batchId === batch.id)) };
+    const result = dispatchTransfer({ state: missing, transferId: "tr-safety", actor: "Dispatcher" });
+    assert.ok(!result.ok);
+    assert.equal(result.code, "INVALID_BATCH_ALLOCATION");
+  });
+
+  it("rejects dispatch with inconsistent allocation quantities", () => {
+    const reserved = reserve(approvedState());
+    assert.ok(reserved.ok);
+    const inconsistent = { ...reserved.state, transfers: reserved.state.transfers.map((t) =>
+      t.id === "tr-safety" ? { ...t, batchAllocations: t.batchAllocations.map((a) =>
+        ({ ...a, units: a.units + 1 })) } : t) };
+    const result = dispatchTransfer({ state: inconsistent, transferId: "tr-safety", actor: "Dispatcher" });
+    assert.ok(!result.ok);
+    assert.equal(result.code, "INVALID_BATCH_ALLOCATION");
+  });
+
   it("never recommends a transfer for invalid requested quantities", () => {
     const state = createInitialSimulationState();
     const medicine = state.medicines.find((m) => m.id === medicineId);
