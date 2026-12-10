@@ -18,6 +18,7 @@ import type { NavModuleId, ThemeAppearance } from "../types";
 import { NetworkMapCanvas } from "../command-centre/NetworkMapCanvas";
 import { ChevronRightSmallIcon } from "../icons/MedicalIcons";
 import { IncidentDecisionSummary } from "./IncidentDecisionSummary";
+import { OperationsQuickPath } from "./OperationsQuickPath";
 
 interface OverviewWorkspaceProps {
   readonly facilities: readonly HospitalFacility[];
@@ -101,20 +102,20 @@ export function OverviewWorkspace({
           </p>
         </div>
 
-        <div className="flex flex-col-reverse gap-2.5 w-full sm:w-auto sm:min-w-[230px]">
-          <button
-            type="button"
-            onClick={() => onNavigateModule("medicine-inventory", "all-medicines")}
-            className="mnx-command-secondary min-h-[42px] px-4 rounded-[7px] text-[13.5px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-command-mint)]"
-          >
-            Manage Inventory
-          </button>
+        <div className="flex flex-col gap-2.5 w-full sm:w-auto sm:min-w-[230px]">
           <button
             type="button"
             onClick={() => onOpenEmergencyCentre()}
             className="mnx-command-primary min-h-[42px] px-4 rounded-[7px] text-[13.5px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             Open Emergency Centre
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateModule("medicine-inventory", "all-medicines")}
+            className="mnx-command-secondary min-h-[42px] px-4 rounded-[7px] text-[13.5px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-command-mint)]"
+          >
+            Manage Inventory
           </button>
         </div>
       </div>
@@ -144,7 +145,7 @@ export function OverviewWorkspace({
         <button
           type="button"
           onClick={() => onNavigateModule("hospital-network", "facilities")}
-          className="group min-w-0 min-h-[112px] p-3.5 sm:p-4 text-left bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] hover:border-[var(--mnx-primary-border)] hover:bg-[var(--mnx-surface-secondary)] shadow-[var(--mnx-shadow-sm)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
+          className="mnx-interactive-metric group min-w-0 min-h-[112px] p-3.5 sm:p-4 text-left bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] hover:border-[var(--mnx-primary-border)] hover:bg-[var(--mnx-surface-secondary)] shadow-[var(--mnx-shadow-sm)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
         >
           <div className="text-[12.5px] font-medium text-[var(--mnx-text-secondary)]">
             Connected hospitals
@@ -161,7 +162,7 @@ export function OverviewWorkspace({
         <button
           type="button"
           onClick={() => onNavigateModule("predictive-intelligence", "forecasts")}
-          className="group min-w-0 min-h-[112px] p-3.5 sm:p-4 text-left bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] hover:border-[var(--mnx-primary-border)] hover:bg-[var(--mnx-surface-secondary)] shadow-[var(--mnx-shadow-sm)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
+          className="mnx-interactive-metric group min-w-0 min-h-[112px] p-3.5 sm:p-4 text-left bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] hover:border-[var(--mnx-primary-border)] hover:bg-[var(--mnx-surface-secondary)] shadow-[var(--mnx-shadow-sm)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
         >
           <div className="text-[12.5px] font-medium text-[var(--mnx-text-secondary)]">
             Critical stockout risks
@@ -184,7 +185,7 @@ export function OverviewWorkspace({
         <button
           type="button"
           onClick={() => onNavigateModule("medicine-inventory", "expiring-soon")}
-          className="group min-w-0 min-h-[112px] p-3.5 sm:p-4 text-left bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] hover:border-[var(--mnx-primary-border)] hover:bg-[var(--mnx-surface-secondary)] shadow-[var(--mnx-shadow-sm)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
+          className="mnx-interactive-metric group min-w-0 min-h-[112px] p-3.5 sm:p-4 text-left bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] hover:border-[var(--mnx-primary-border)] hover:bg-[var(--mnx-surface-secondary)] shadow-[var(--mnx-shadow-sm)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
         >
           <div className="text-[12.5px] font-medium text-[var(--mnx-text-secondary)]">
             Expiry risks
@@ -207,7 +208,7 @@ export function OverviewWorkspace({
         <button
           type="button"
           onClick={() => onNavigateModule("transfers", "requests")}
-          className="group min-w-0 min-h-[112px] p-3.5 sm:p-4 text-left bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] hover:border-[var(--mnx-primary-border)] hover:bg-[var(--mnx-surface-secondary)] shadow-[var(--mnx-shadow-sm)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
+          className="mnx-interactive-metric group min-w-0 min-h-[112px] p-3.5 sm:p-4 text-left bg-[var(--mnx-surface)] border border-[var(--mnx-border)] rounded-[10px] hover:border-[var(--mnx-primary-border)] hover:bg-[var(--mnx-surface-secondary)] shadow-[var(--mnx-shadow-sm)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--mnx-focus)]"
         >
           <div className="text-[12.5px] font-medium text-[var(--mnx-text-secondary)]">
             Pending transfers
@@ -221,6 +222,13 @@ export function OverviewWorkspace({
           </div>
         </button>
       </section>
+
+      <OperationsQuickPath
+        onForecast={() => onNavigateModule("predictive-intelligence", "forecasts")}
+        onMatch={() => onOpenEmergencyCentre(decisionContext.recommendedDonor?.facilityId)}
+        onTransfers={() => onNavigateModule("transfers", "requests")}
+        onProcurement={() => onNavigateModule("procurement", "recommendations")}
+      />
 
       {/* C & D. Priority Incident Queue + Geographic Map */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(350px,0.62fr)_minmax(0,1fr)] gap-4 items-start">
@@ -291,12 +299,12 @@ export function OverviewWorkspace({
                   </div>
                 </div>
 
-                <IncidentDecisionSummary context={decisionContext} />
+                <IncidentDecisionSummary context={decisionContext} onInspectDonor={onSelectMapFacility} />
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => onOpenEmergencyCentre()}
+                    onClick={() => onOpenEmergencyCentre(activeTransfer?.fromFacilityId ?? decisionContext.recommendedDonor?.facilityId)}
                     className="flex-1 min-h-[44px] px-3.5 rounded-md bg-[var(--mnx-primary)] hover:bg-[var(--mnx-primary-hover)] text-[var(--mnx-on-primary)] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mnx-focus)]"
                   >
                     {activeTransfer?.status === "PROPOSED"

@@ -257,3 +257,10 @@ body {
   --mnx-critical-soft: #402825;
   --mnx-critical-border: #80524B;
 }
+
+/* Feedback is limited to hover-capable devices and respects reduced motion. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .mnx-interactive-metric { transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease, background-color 160ms ease; }
+  .mnx-interactive-metric:hover { transform: translateY(-2px); box-shadow: var(--mnx-shadow-md); }
+  .mnx-quick-path-action { transition: background-color 160ms ease, border-color 160ms ease; }
+}
