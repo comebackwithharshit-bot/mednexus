@@ -4,11 +4,7 @@
  * inventory, shelf-life, storage, safety-stock, and delivery-deadline constraints.
  */
 
-import {
-  calculateDaysRemaining,
-  getBatchUnreservedUnits,
-  isBatchExpired,
-} from "./expiry";
+import { assessTransferableStock } from "./transfer-eligibility";
 import type {
   DonorCandidateEvaluation,
   DonorConstraintCheck,
@@ -71,62 +67,15 @@ export function evaluateDonorCandidate(params: {
   } = params;
 
   const medicineCheck = areMedicinesCompatible(requestedMedicine, donorMedicine);
-  const compatibleStorage =
-    donorFacility.storageCapabilities.includes(
-      requestedMedicine.storageRequirement
-    ) &&
-    recipientFacility.storageCapabilities.includes(
-      requestedMedicine.storageRequirement
-    );
-
-  const donorPolicy = policies.find(
-    (p) =>
-      p.facilityId === donorFacility.id &&
-      p.medicineId === requestedMedicine.id
-  );
-  const safetyStockUnits = Math.max(0, donorPolicy?.safetyStockUnits ?? 0);
-
-  let usableUnreservedUnits = 0;
-  let shelfLifeEligibleUnits = 0;
-  let storageMatchedEligibleUnits = 0;
-  let excludedShortShelfLifeUnits = 0;
-
-  for (const batch of batches) {
-    if (
-      batch.facilityId !== donorFacility.id ||
-      batch.medicineId !== donorMedicine.id
-    ) {
-      continue;
-    }
-    if (isBatchExpired(batch, evaluatedAtIso) || batch.status === "quarantined") {
-      continue;
-    }
-
-    const unreserved = getBatchUnreservedUnits(batch);
-    if (unreserved <= 0) {
-      continue;
-    }
-
-    usableUnreservedUnits += unreserved;
-
-    const daysRemaining = calculateDaysRemaining(
-      batch.expiryDateIso,
-      evaluatedAtIso
-    );
-    if (daysRemaining < requestedMedicine.minShelfLifeDaysForTransfer) {
-      excludedShortShelfLifeUnits += unreserved;
-      continue;
-    }
-    shelfLifeEligibleUnits += unreserved;
-
-    if (batch.storageType === requestedMedicine.storageRequirement) {
-      storageMatchedEligibleUnits += unreserved;
-    }
-  }
-
-  const eligibleTransferableUnits = medicineCheck.compatible
-    ? Math.max(0, storageMatchedEligibleUnits - safetyStockUnits)
-    : 0;
+  const stock = assessTransferableStock({
+    donorFacility, recipientFacility, medicine: requestedMedicine, batches, policies, evaluatedAtIso,
+  });
+  const {
+    compatibleStorage, hasValidPolicy, safetyStockUnits, usableUnreservedUnits,
+    shelfLifeEligibleUnits, storageMatchedEligibleUnits, excludedShortShelfLifeUnits,
+  } = stock;
+  const eligibleTransferableUnits = medicineCheck.compatible ? stock.eligibleTransferableUnits : 0;
+  const validRequestedUnits = Number.isSafeInteger(requiredUnits) && requiredUnits > 0;
 
   const route = transportEstimates.find(
     (t) =>
@@ -152,6 +101,11 @@ export function evaluateDonorCandidate(params: {
 
   const constraintChecks: DonorConstraintCheck[] = [
     {
+      constraint: "Positive Integer Transfer Quantity",
+      passed: validRequestedUnits,
+      detail: validRequestedUnits ? "Valid requested quantity." : "Requested units must be a positive safe integer.",
+    },
+    {
       constraint: "Medicine Identity, Strength, Formulation & Unit",
       passed: medicineCheck.compatible,
       detail: medicineCheck.reason,
@@ -162,7 +116,9 @@ export function evaluateDonorCandidate(params: {
         compatibleStorage &&
         (storageMatchedEligibleUnits > 0 || usableUnreservedUnits === 0),
       detail: compatibleStorage
-        ? `Both facilities support ${requestedMedicine.storageRequirement} storage.`
+        ? storageMatchedEligibleUnits > 0 || usableUnreservedUnits === 0
+          ? `Both facilities support ${requestedMedicine.storageRequirement} storage.`
+          : `No eligible batch matches ${requestedMedicine.storageRequirement} storage.`
         : `Storage incompatibility for ${requestedMedicine.storageRequirement} requirement.`,
     },
     {
@@ -177,8 +133,10 @@ export function evaluateDonorCandidate(params: {
     },
     {
       constraint: "Donor Safety Stock Protection",
-      passed: eligibleTransferableUnits > 0,
-      detail: `Usable unreserved (${usableUnreservedUnits}) - safety stock (${safetyStockUnits}) = ${eligibleTransferableUnits} eligible transferable units.`,
+      passed: hasValidPolicy && eligibleTransferableUnits > 0,
+      detail: hasValidPolicy
+        ? `Storage- and shelf-life-eligible stock (${storageMatchedEligibleUnits}) - safety stock (${safetyStockUnits}) = ${eligibleTransferableUnits} eligible transferable units.`
+        : "Missing or invalid donor safety-stock policy; transfer is blocked.",
     },
     {
       constraint: "Simulated Delivery Deadline (Transit + Approval/Prep)",

@@ -21,6 +21,7 @@ import {
   getMedicineConsumptionLabel,
 } from "../passport";
 import { calculateProcurementRecommendation } from "../procurement";
+import { countCriticalStockouts, selectExpiryAlerts, selectProcurementAlerts } from "../operational-selectors";
 import {
   areMedicinesCompatible,
   evaluateDonorCandidate,
@@ -997,5 +998,133 @@ describe("MEDNEXUS Core Supply-Chain Intelligence Engine", () => {
     assert.equal(getTransferNextActionLabel("RECONCILED"), null);
     assert.equal(getTransferNextActionLabel("REJECTED"), null);
     assert.equal(getTransferNextActionLabel("CANCELLED"), null);
+  });
+});
+
+describe("Transfer safety regression suite", () => {
+  const donor = "hosp-b-nerul";
+  const recipient = "hosp-a-vashi";
+  const medicineId = "med-x";
+  const makeProposal = (state = createInitialSimulationState(), requestedUnits = 40, transferId = "tr-safety") =>
+    createTransferProposal({ state, requestedUnits, transferId, medicineId,
+      fromFacilityId: donor, toFacilityId: recipient, proposedBy: "Coordinator" });
+  const approvedState = (units = 40, id = "tr-safety", initial = createInitialSimulationState()) => {
+    const proposal = makeProposal(initial, units, id);
+    assert.ok(proposal.ok);
+    const approved = approveTransfer({ state: proposal.state, transferId: id, approvedBy: "Approver" });
+    assert.ok(approved.ok);
+    return approved.state;
+  };
+  const reserve = (state: ReturnType<typeof createInitialSimulationState>, id = "tr-safety") =>
+    reserveTransferStock({ state, transferId: id, actor: "Pharmacist" });
+
+  it("rejects a duplicate transfer identifier and unsafe quantities", () => {
+    const initial = createInitialSimulationState();
+    const first = makeProposal(initial);
+    assert.ok(first.ok);
+    const duplicate = makeProposal(first.state);
+    assert.ok(!duplicate.ok);
+    assert.equal(duplicate.code, "DUPLICATE_TRANSFER");
+    for (const units of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      const invalid = makeProposal(initial, units);
+      assert.ok(!invalid.ok);
+      assert.equal(invalid.code, "INVALID_QUANTITY");
+    }
+    assert.equal(makeProposal(initial, 40, "  ").ok, false);
+  });
+
+  it("blocks a reservation that would consume protected donor stock without mutating state", () => {
+    const state = approvedState(61);
+    const before = JSON.stringify(state);
+    const result = reserve(state);
+    assert.ok(!result.ok);
+    assert.equal(result.code, "SAFETY_STOCK_VIOLATION");
+    assert.equal(JSON.stringify(state), before);
+  });
+
+  it("allows the exact eligible surplus boundary while preserving stock", () => {
+    const state = approvedState(60);
+    const result = reserve(state);
+    assert.ok(result.ok);
+    assert.equal(result.transfer.batchAllocations.reduce((total, b) => total + b.units, 0), 60);
+    assert.deepEqual(getTotalNetworkInventoryForMedicine(result.state, medicineId),
+      getTotalNetworkInventoryForMedicine(state, medicineId));
+  });
+
+  it("rechecks remaining surplus after another reservation", () => {
+    const first = reserve(approvedState(40));
+    assert.ok(first.ok);
+    const state = approvedState(21, "tr-second", first.state);
+    const result = reserve(state, "tr-second");
+    assert.ok(!result.ok);
+    assert.equal(result.code, "SAFETY_STOCK_VIOLATION");
+  });
+
+  it("rejects incompatible storage facilities and storage-mismatched batches", () => {
+    const state = approvedState();
+    const incompatible = { ...state, facilities: state.facilities.map((f) =>
+      f.id === recipient ? { ...f, storageCapabilities: [] } : f) };
+    const result = reserve(incompatible);
+    assert.ok(!result.ok);
+    assert.equal(result.code, "INCOMPATIBLE_STORAGE");
+    const medicine = state.medicines.find((m) => m.id === medicineId);
+    assert.ok(medicine);
+    const mismatched = { ...state, batches: state.batches.map((batch) =>
+      batch.facilityId === donor && batch.medicineId === medicineId
+        ? { ...batch, storageType: medicine.storageRequirement === "ambient" ? "refrigerated" as const : "ambient" as const }
+        : batch) };
+    const batchResult = reserve(mismatched);
+    assert.ok(!batchResult.ok);
+    assert.equal(batchResult.code, "INSUFFICIENT_USABLE_INVENTORY");
+  });
+
+  it("fails closed when donor policy is missing in both recommendations and reservations", () => {
+    const approved = approvedState();
+    const state = { ...approved, policies: approved.policies.filter((p) =>
+      p.facilityId !== donor || p.medicineId !== medicineId) };
+    const result = reserve(state);
+    assert.ok(!result.ok);
+    assert.equal(result.code, "MISSING_DONOR_POLICY");
+    const medicine = state.medicines.find((m) => m.id === medicineId);
+    assert.ok(medicine);
+    const plan = evaluateRedistributionOptions({ recipientFacilityId: recipient, medicine,
+      requiredUnits: 40, deliveryDeadlineMinutes: 60, facilities: state.facilities,
+      batches: state.batches, policies: state.policies, transportEstimates: state.transportEstimates,
+      evaluatedAtIso: state.simulationClockIso });
+    const candidate = plan.rankedCandidates.find((c) => c.donorFacility.id === donor);
+    assert.ok(candidate);
+    assert.equal(candidate.eligible, false);
+    assert.equal(candidate.eligibleTransferableUnits, 0);
+  });
+
+  it("never recommends a transfer for invalid requested quantities", () => {
+    const state = createInitialSimulationState();
+    const medicine = state.medicines.find((m) => m.id === medicineId);
+    assert.ok(medicine);
+    for (const requiredUnits of [0, -1, NaN, Infinity, 1.5]) {
+      const plan = evaluateRedistributionOptions({ recipientFacilityId: recipient, medicine,
+        requiredUnits, deliveryDeadlineMinutes: 60, facilities: state.facilities,
+        batches: state.batches, policies: state.policies, transportEstimates: state.transportEstimates,
+        evaluatedAtIso: state.simulationClockIso });
+      assert.equal(plan.recommendedDonor, null);
+      assert.ok(plan.rankedCandidates.every((c) => c.recommendedTransferUnits === 0));
+    }
+  });
+});
+
+describe("Operational dashboard selectors", () => {
+  it("derives stable dashboard intelligence from the baseline scenario", () => {
+    const state = createInitialSimulationState();
+    const before = JSON.stringify(state);
+    assert.ok(countCriticalStockouts(state) > 0);
+    assert.ok(selectExpiryAlerts(state).length > 0);
+    assert.ok(selectProcurementAlerts(state).length > 0);
+    assert.equal(JSON.stringify(state), before);
+  });
+
+  it("skips stale procurement references instead of crashing", () => {
+    const state = createInitialSimulationState();
+    const stale = { ...state, facilities: [], medicines: [] };
+    assert.deepEqual(selectProcurementAlerts(stale), []);
   });
 });

@@ -8,11 +8,10 @@
  */
 
 import {
-  calculateDaysRemaining,
   getBatchUnreservedUnits,
-  isBatchExpired,
   sortBatchesFefo,
 } from "./expiry";
+import { assessTransferableStock } from "./transfer-eligibility";
 import type {
   AuditAction,
   AuditEvent,
@@ -36,6 +35,11 @@ export type WorkflowErrorCode =
   | "MEDICINE_NOT_FOUND"
   | "FACILITY_NOT_FOUND"
   | "DUPLICATE_RESERVATION"
+  | "DUPLICATE_TRANSFER"
+  | "INVALID_TRANSFER_ID"
+  | "MISSING_DONOR_POLICY"
+  | "INCOMPATIBLE_STORAGE"
+  | "SAFETY_STOCK_VIOLATION"
   | "INSUFFICIENT_USABLE_INVENTORY"
   | "NEGATIVE_INVENTORY_PREVENTED"
   | "MISSING_RESERVATION"
@@ -145,7 +149,13 @@ export function createTransferProposal(params: {
   if (!actor) {
     return fail("MISSING_HUMAN_ACTOR", "A non-empty proposer identifier is required.");
   }
-  if (!Number.isInteger(requestedUnits) || requestedUnits <= 0) {
+  if (!transferId.trim()) {
+    return fail("INVALID_TRANSFER_ID", "A non-empty transfer identifier is required.");
+  }
+  if (state.transfers.some((transfer) => transfer.id === transferId)) {
+    return fail("DUPLICATE_TRANSFER", `Transfer already exists: ${transferId}`);
+  }
+  if (!Number.isSafeInteger(requestedUnits) || requestedUnits <= 0) {
     return fail("INVALID_QUANTITY", "Requested transfer units must be a positive integer.");
   }
   if (fromFacilityId === toFacilityId) {
@@ -323,18 +333,31 @@ export function reserveTransferStock(params: {
     return fail("MEDICINE_NOT_FOUND", `Unknown medicine: ${existing.medicineId}`);
   }
 
-  const candidateBatches = sortBatchesFefo(
-    state.batches.filter(
-      (b) =>
-        b.facilityId === existing.fromFacilityId &&
-        b.medicineId === existing.medicineId &&
-        b.status === "usable" &&
-        !isBatchExpired(b, timestampIso) &&
-        calculateDaysRemaining(b.expiryDateIso, timestampIso) >=
-          medicine.minShelfLifeDaysForTransfer &&
-        getBatchUnreservedUnits(b) > 0
-    )
-  );
+  const donorFacility = state.facilities.find((f) => f.id === existing.fromFacilityId);
+  const recipientFacility = state.facilities.find((f) => f.id === existing.toFacilityId);
+  if (!donorFacility || !recipientFacility) {
+    return fail("FACILITY_NOT_FOUND", "Unknown donor or recipient facility.");
+  }
+  if (!Number.isSafeInteger(existing.requestedUnits) || existing.requestedUnits <= 0) {
+    return fail("INVALID_QUANTITY", "Requested transfer units must be a positive safe integer.");
+  }
+  const stock = assessTransferableStock({
+    donorFacility, recipientFacility, medicine, batches: state.batches,
+    policies: state.policies, evaluatedAtIso: timestampIso,
+  });
+  if (!stock.hasValidPolicy) {
+    return fail("MISSING_DONOR_POLICY", "A valid donor safety-stock policy is required.");
+  }
+  if (!stock.compatibleStorage) {
+    return fail("INCOMPATIBLE_STORAGE", "Donor and recipient must support the required medicine storage.");
+  }
+  if (stock.storageMatchedEligibleUnits < existing.requestedUnits) {
+    return fail("INSUFFICIENT_USABLE_INVENTORY", "Insufficient eligible, storage-compatible unreserved stock.");
+  }
+  if (stock.eligibleTransferableUnits < existing.requestedUnits) {
+    return fail("SAFETY_STOCK_VIOLATION", "Reservation would breach the donor's protected safety stock.");
+  }
+  const candidateBatches = sortBatchesFefo(stock.eligibleBatches);
 
   let remainingNeeded = existing.requestedUnits;
   const allocations: BatchAllocation[] = [];
